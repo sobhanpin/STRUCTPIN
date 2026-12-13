@@ -1,0 +1,3 @@
+# وابستگی‌های آزمون و بسته‌بندی (نه توزیع برنامه). بخش گرافیکی و گزارش از requirements-gui.txt می‌آیند.
+-r requirements-gui.txt
+pypdf==4.3.1

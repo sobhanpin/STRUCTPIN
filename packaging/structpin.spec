@@ -1,0 +1,58 @@
+# -*- mode: python ; coding: utf-8 -*-
+"""مشخصات PyInstaller برای STRUCTPIN (حالت پوشه‌ای، بدون کنسول).
+
+ساخت: python packaging/build.py  (از ریشهٔ مخزن). این فایل مستقیماً هم با PyInstaller قابل اجراست.
+دارایی‌ها (فونت DejaVu و متن‌های مجوز) زیر structpin/assets همراه می‌شوند؛ داده‌های کتابخانه‌های
+bidi، arabic_reshaper و reportlab نیز جمع‌آوری می‌شوند.
+"""
+
+import os
+
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
+
+ROOT = os.path.abspath(os.path.join(SPECPATH, ".."))
+SRC = os.path.join(ROOT, "src")
+
+datas = [(os.path.join(SRC, "structpin", "assets"), "structpin/assets")]
+datas += collect_data_files("bidi")
+datas += collect_data_files("arabic_reshaper")
+datas += collect_data_files("reportlab")
+
+hiddenimports = collect_submodules("structpin")
+
+a = Analysis(
+    [os.path.join(SRC, "structpin", "__main__.py")],
+    pathex=[SRC],
+    binaries=[],
+    datas=datas,
+    hiddenimports=hiddenimports,
+    hookspath=[],
+    hooksconfig={},
+    runtime_hooks=[],
+    excludes=["pytest", "_pytest", "pyinstaller"],
+    noarchive=False,
+)
+pyz = PYZ(a.pure)
+
+exe = EXE(
+    pyz,
+    a.scripts,
+    [],
+    exclude_binaries=True,
+    name="STRUCTPIN",
+    debug=False,
+    bootloader_ignore_signals=False,
+    strip=False,
+    upx=False,
+    console=False,
+    disable_windowed_traceback=False,
+)
+
+coll = COLLECT(
+    exe,
+    a.binaries,
+    a.datas,
+    strip=False,
+    upx=False,
+    name="STRUCTPIN",
+)

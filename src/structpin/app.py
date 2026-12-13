@@ -6,17 +6,31 @@
 
 from __future__ import annotations
 
-from structpin.ui.main_window import main as _run_main_window
+import sys
 
 __all__ = ["main"]
 
 
-def main() -> None:
-    """ساخت پنجرهٔ اصلی STRUCTPIN و اجرای حلقهٔ رویدادهای Tkinter.
+def main(argv=None) -> None:
+    """اجرای STRUCTPIN.
 
-    خطاهای Tkinter (مثلاً نبود نمایشگر) پنهان نمی‌شوند و به فراخواننده منتقل می‌شوند.
+    پیش‌فرض: رابط سه‌بعدی PySide6 (structpin.gui).
+    --legacy-2d: رابط قدیمی دوبعدی Tkinter (structpin.ui).
+    خطاهای نمایشگر یا وابستگی‌ها پنهان نمی‌شوند.
     """
-    _run_main_window()
+    args = list(sys.argv[1:] if argv is None else argv)
+    if "--selftest" in args:
+        from structpin.selftest import main as _selftest_main
+
+        sys.exit(_selftest_main(args))
+    if "--legacy-2d" in args:
+        from structpin.ui.main_window import main as _run_main_window
+
+        _run_main_window()
+        return
+    from structpin.gui.app import run as _run_gui
+
+    sys.exit(_run_gui([sys.argv[0]]))
 
 
 if __name__ == "__main__":

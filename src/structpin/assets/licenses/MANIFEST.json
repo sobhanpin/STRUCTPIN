@@ -1,0 +1,82 @@
+{
+  "schema": "structpin.license_manifest/1",
+  "entries": [
+    {
+      "file": "LGPL-3.0.txt",
+      "origin": "GNU LGPL-3.0 official text (system copy: /usr/share/common-licenses/LGPL-3)",
+      "used_by": "PySide6, shiboken6, python-bidi, Qt libraries bundled with PySide6",
+      "sha256": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118",
+      "bytes": 7652
+    },
+    {
+      "file": "reportlab-LICENSE.txt",
+      "origin": "reportlab 4.2.0 dist-info/LICENSE",
+      "used_by": "reportlab",
+      "sha256": "a02a6aeb5dde4c4194494bc0b10d5ed62a32628ccd2882c363fdb9a7874ab2b8",
+      "bytes": 1707
+    },
+    {
+      "file": "arabic-reshaper-LICENSE.txt",
+      "origin": "arabic-reshaper 3.0.0 dist-info/LICENSE",
+      "used_by": "arabic-reshaper",
+      "sha256": "cfc4b57d2d57747943c952a212b5885ffc6f23dfa048433288a545330b25b174",
+      "bytes": 1070
+    },
+    {
+      "file": "python-bidi-COPYING.txt",
+      "origin": "python-bidi 0.4.2 dist-info/COPYING",
+      "used_by": "python-bidi",
+      "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+      "bytes": 35147
+    },
+    {
+      "file": "python-bidi-COPYING.LESSER.txt",
+      "origin": "python-bidi 0.4.2 dist-info/COPYING.LESSER (LGPL-3.0)",
+      "used_by": "python-bidi",
+      "sha256": "da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768",
+      "bytes": 7651
+    },
+    {
+      "file": "pillow-LICENSE.txt",
+      "origin": "pillow 13.0.0 dist-info/licenses/LICENSE (MIT-CMU)",
+      "used_by": "pillow",
+      "sha256": "dda12a98c1979cf3d94df1cff45d27a4cb3f04a60c76f76902ac54cac03ec0ce",
+      "bytes": 70307
+    },
+    {
+      "file": "DejaVu-FONTS-LICENSE.txt",
+      "origin": "fonts-dejavu-core copyright (Bitstream Vera license)",
+      "used_by": "DejaVuSans.ttf, DejaVuSans-Bold.ttf",
+      "sha256": "63d3ba759d12804c5b31a9d5940d855c1820d1f5999e6b0872eb1c7ff045fbc9",
+      "bytes": 3859
+    },
+    {
+      "file": "THIRD_PARTY_LICENSES.md",
+      "origin": "copy of repository root THIRD_PARTY_LICENSES.md",
+      "used_by": "all components",
+      "sha256": "a20bfdd18533b3290c157b947d9e5aebfc26322d389c03c68240d5095794cbcf",
+      "bytes": 6271
+    },
+    {
+      "file": "NOTICE.txt",
+      "origin": "STRUCTPIN project notice (authored in this repository)",
+      "used_by": "STRUCTPIN distribution",
+      "sha256": "bb6ccc8ce6d1fdd2963d98f1a6c1a86d1475133dfca6f608ada6149865599c47",
+      "bytes": 2699
+    },
+    {
+      "file": "README.txt",
+      "origin": "STRUCTPIN project readme (authored in this repository)",
+      "used_by": "STRUCTPIN distribution",
+      "sha256": "dca7156a3827cc1137d489ba6cd91c9c29cb2f9a666c5d2baf72e349cc5a593c",
+      "bytes": 199
+    },
+    {
+      "file": "PyInstaller-COPYING.txt",
+      "origin": "pyinstaller 6.10.0 dist-info/COPYING.txt (GPL-2.0-or-later with Bootloader Exception)",
+      "used_by": "bootloader of the packaged application (build tool)",
+      "sha256": "dcf75fdb959db1e3b41c0f8505069d2ece781b5ec6b3d0a4d30975cfc6580245",
+      "bytes": 32138
+    }
+  ]
+}

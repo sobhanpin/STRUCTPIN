@@ -1,0 +1,225 @@
+"""گردش کار تقاضا در برابر ظرفیت برای عضو فولادی.
+
+اصول:
+- تقاضا فقط از پوشش نیاز (member_envelope) و از نتیجه‌های verified می‌آید. هیچ ضریب بار آیین‌نامه‌ای ندارد.
+- ظرفیت فقط از منبع رسمی احراز‌شده می‌آید. این پروژه هنوز هیچ ویرایش آیین‌نامه‌ای رسمی پین نکرده است؛ پس
+  ظرفیت برای همهٔ حالت‌های حدی NOT_VERIFIABLE است.
+- نسبت تقاضا به ظرفیت و PASS/FAIL فقط وقتی تعریف می‌شوند که ظرفیت رسمی صریحاً داده شده باشد. در مسیر تولیدی
+  این ظرفیت هرگز داده نمی‌شود؛ تابع evaluate_check این منطق را جدا از مسیر تولیدی نگه می‌دارد.
+- هیچ ضریب مقاومت، فرمول کمانش، یا مشخصات مقطع ساخته نمی‌شود.
+"""
+
+import math
+from dataclasses import dataclass
+
+from structpin.unit_names import FORCE, MOMENT
+
+from structpin.services.member_envelope import member_envelope
+from structpin.services.space_project import SpaceProjectError
+
+NOT_VERIFIABLE = "NOT_VERIFIABLE"
+PASS = "PASS"
+FAIL = "FAIL"
+
+# (کد، عنوان، کمیت تقاضا، واحد)
+LIMIT_STATES = (
+    ("tension_yielding", "کشش: تسلیم سطح ناخالص", "tension", FORCE),
+    ("tension_rupture", "کشش: پارگی سطح خالص", "tension", FORCE),
+    ("compression_buckling", "فشار: کمانش", "compression", FORCE),
+    ("lateral_torsional_buckling", "خمش: کمانش جانبی-پیچشی", "moment_xy", MOMENT),
+    ("flexure_xy", "خمش: حالت حدی لنگر (صفحهٔ xy)", "moment_xy", MOMENT),
+    ("flexure_xz", "خمش: حالت حدی لنگر (صفحهٔ xz)", "moment_xz", MOMENT),
+    ("shear_xy", "برش: صفحهٔ xy (Vy)", "shear_xy", FORCE),
+    ("shear_xz", "برش: صفحهٔ xz (Vz)", "shear_xz", FORCE),
+    ("interaction", "اندرکنش نیرو و لنگر", "interaction", "—"),
+)
+DEMAND_UNITS = {"tension": FORCE, "compression": FORCE, "shear_xy": FORCE, "shear_xz": FORCE,
+                "moment_xy": MOMENT, "moment_xz": MOMENT, "interaction": "—"}
+
+
+@dataclass(frozen=True)
+class CheckRow:
+    code: str
+    title: str
+    demand: object              # float یا None
+    demand_unit: str
+    demand_case: object
+    capacity: object            # float یا None (فقط از منبع رسمی)
+    capacity_unit: str
+    status: str                 # NOT_VERIFIABLE | PASS | FAIL
+    reason: str
+    trace: object = None        # ردیابی تقاضا: نتیجه، اثر انگشت تحلیل، ایستگاه و حد؛ None بدون تقاضا
+
+
+def evaluate_check(demand, capacity):
+    """منطق نسبت تقاضا به ظرفیت. بدون ظرفیت رسمی هرگز PASS یا FAIL نمی‌دهد.
+
+    تقاضا باید عدد غیرمنفی باشد. ظرفیت None یعنی منبع رسمی در دسترس نیست.
+    """
+    if demand is None:
+        return NOT_VERIFIABLE, None
+    if not (isinstance(demand, (int, float)) and demand >= 0.0):
+        raise ValueError("تقاضا باید عدد غیرمنفی باشد")
+    if capacity is None:
+        return NOT_VERIFIABLE, None
+    if not (isinstance(capacity, (int, float)) and capacity > 0.0):
+        raise ValueError("ظرفیت رسمی باید عدد مثبت باشد")
+    ratio = demand / capacity
+    return (PASS if ratio <= 1.0 else FAIL), ratio
+
+
+def _missing_source_reason(code, title):
+    return (f"منبع رسمی و Verified برای «{title}» در پروژه پین نشده است؛ "
+            f"ظرفیت محاسبه نشد (کد {code}؛ وابسته به G-21 و G-29)")
+
+
+def _demand_values(env):
+    v = env.values
+    tension = v.get("N_max")
+    compression = v.get("N_min")
+    t = max(tension["value"], 0.0) if tension else 0.0
+    c = max(-compression["value"], 0.0) if compression else 0.0
+    out = {
+        "tension": (t, tension["case"] if tension and tension["value"] > 0 else None,
+                    tension["x"] if tension else None, tension["side"] if tension else None),
+        "compression": (c, compression["case"] if compression and compression["value"] < 0 else None,
+                        compression["x"] if compression else None,
+                        compression["side"] if compression else None),
+    }
+    for key, name in (("Vy_max_abs", "shear_xy"), ("Vz_max_abs", "shear_xz"),
+                      ("M_xy_max_abs", "moment_xy"), ("M_xz_max_abs", "moment_xz")):
+        e = v.get(key)
+        out[name] = (e["value"] if e else None, e["case"] if e else None, e["x"] if e else None,
+                     e["side"] if e else None)
+    out["interaction"] = (None, None, None, None)
+    return out
+
+
+# ---------- وضعیت مدارک رسمی (بدون ادعای انطباق) ----------
+
+# نام‌گذاری شناسه‌های رجیستری برای حالت‌های حدی کشش. این فقط کلید رجیستری است؛ هیچ عبارتی نیست.
+# آزمون‌ها تطابق این شناسه‌ها را با design.steel.tension.TENSION_FORMULA_IDS می‌سنجند.
+REGISTERED_FORMULA_IDS = {
+    "tension_yielding": "steel.tension.gross_yielding",
+    "tension_rupture": "steel.tension.net_rupture",
+}
+NOT_CONNECTED_NOTE = "مسیر ارزیابی ظرفیت این حالت حدی از سرویس طراحی فولاد هنوز متصل نیست"
+
+
+def provision_status(limit_code, registry=None, code_id=None, edition_id=None):
+    """وضعیت مدرک رسمی یک حالت حدی در رجیستری. هرگز PASS/FAIL یا عدد ظرفیت برنمی‌گرداند.
+
+    خروجی: (وضعیت، دلیل). وضعیت همیشه NOT_VERIFIABLE است؛ دلیل نشان می‌دهد کدام شکاف باقی است.
+    """
+    if registry is None or code_id is None or edition_id is None:
+        return NOT_VERIFIABLE, "هیچ ویرایش آیین‌نامه‌ای به پروژه پین نشده است؛ منبع رسمی برای این حالت حدی وجود ندارد (G-21، G-29)"
+    try:
+        ed = registry.get_edition(code_id, edition_id)
+    except Exception as exc:  # خطای رجیستری نوع مستقل دارد؛ پیام آن عیناً گزارش می‌شود
+        return NOT_VERIFIABLE, f"ویرایش قابل خواندن نیست: {exc} (G-21)"
+    fid = REGISTERED_FORMULA_IDS.get(limit_code)
+    if fid is None:
+        return NOT_VERIFIABLE, "برای این حالت حدی هنوز شناسه‌ای در رجیستری تعریف نشده است (G-29)"
+    if fid not in ed.formulas:
+        return NOT_VERIFIABLE, f"فرمول {fid!r} در ویرایش ثبت نشده است (G-29)"
+    problems = registry.formula_problems(code_id, edition_id, fid)
+    if problems:
+        return NOT_VERIFIABLE, "فرمول آماده نیست: " + "؛ ".join(problems) + " (G-21)"
+    return NOT_VERIFIABLE, f"فرمول {fid!r} معتبر و بازبینی‌شده است، اما {NOT_CONNECTED_NOTE} (G-29)"
+
+
+def slenderness(project, member_id):
+    """ابعاد هندسی مشتق‌شده: شعاع ژیراسیون r = √(I/A) و نسبت L_eff/r برای هر محور.
+
+    این کمیت‌ها مکانیک محض‌اند و به هیچ آیین‌نامه‌ای وابسته نیستند. حد مجاز هر نسبت از مدرک رسمی است و
+    در این سرویس NOT_VERIFIABLE می‌ماند. بدون رکورد فولاد مقداری محاسبه نمی‌شود.
+    """
+    rec = project.steel_members.get(member_id)
+    if rec is None:
+        return None
+    sec = project.sections[rec["section"]]
+    A = sec["A"]
+    out = {}
+    for axis, inertia, length in (("y", sec["Iy"], rec["effective_length_y"]),
+                                  ("z", sec["Iz"], rec["effective_length_z"])):
+        r = math.sqrt(inertia / A)
+        out[axis] = {"radius_of_gyration_m": r, "effective_length_m": length,
+                     "slenderness": length / r, "limit": NOT_VERIFIABLE,
+                     "limit_reason": "حد مجاز نسبت لاغری از مدرک رسمی تأییدنشده است (G-29)"}
+    return out
+
+
+@dataclass(frozen=True)
+class DesignReport:
+    member: str
+    complete: bool
+    verdict: str                # NOT_VERIFIABLE | PASS | FAIL؛ PASS/FAIL فقط با ظرفیت رسمی کامل
+    reasons: tuple
+    record: object              # dict یا None
+    record_issues: tuple
+    demand: dict                # نام تقاضا -> (مقدار، حالت، x، حد)
+    rows: tuple                 # CheckRow ها
+    slenderness: object = None  # ابعاد هندسی مشتق‌شده؛ حد مجاز NOT_VERIFIABLE است
+
+
+def design_member(project, member_id, names=None, capacity_source=None, registry=None,
+                  code_id=None, edition_id=None):
+    """گزارش تقاضا-ظرفیت عضو.
+
+    capacity_source: فقط برای آزمون‌ها و آینده؛ نگاشت کد حالت حدی به ظرفیت رسمی (N یا N·m).
+    در مسیر تولیدی این مقدار None است و همهٔ حالت‌ها NOT_VERIFIABLE می‌مانند.
+    """
+    if member_id not in project.members:
+        raise SpaceProjectError(f"عضو {member_id!r} در مدل نیست")
+    capacity_source = dict(capacity_source or {})
+    record = project.steel_members.get(member_id)
+    record_issues = tuple(i for i in project.steel_member_issues() if i.obj == member_id)
+    reasons = []
+    if record is None:
+        reasons.append("رکورد فولاد برای این عضو تعریف نشده است")
+    conflicts = [i for i in record_issues if i.severity == "error"]
+    for issue in conflicts:
+        reasons.append(f"رکورد ناهمخوان یا شکسته: {issue.message}")
+    env = member_envelope(project, member_id, names)
+    if not env.complete:
+        pairs = ", ".join(f"{n} ({s})" for n, s in env.not_verified) or "نتیجه‌ای تحلیل نشده"
+        reasons.append(f"پوشش نیاز کامل نیست: {pairs}")
+        demand = {}
+    else:
+        demand = _demand_values(env)
+    fingerprint = project.analysis_digest()[:16] if env.complete else None
+    rows = []
+    for code, title, dkey, unit in LIMIT_STATES:
+        if demand:
+            value, case, x, side = demand.get(dkey, (None, None, None, None))
+        else:
+            value, case, x, side = None, None, None, None
+        capacity = capacity_source.get(code)
+        status, _ratio = evaluate_check(value, capacity)
+        trace = None
+        if value is not None and case is not None:
+            trace = {"result": case, "analysis_fingerprint": fingerprint, "x_m": x, "side": side,
+                     "sign_convention": "کشش مثبت N؛ |V| و |M| قدر مطلق (قرارداد گزارش)"}
+        if capacity is None:
+            _pstatus, preason = provision_status(code, registry, code_id, edition_id)
+            reason = f"{_missing_source_reason(code, title)}؛ وضعیت مدرک: {preason}"
+        else:
+            reason = "ظرفیت از منبع رسمی داده شده است"
+        if value is None:
+            reason = "تقاضا محاسبه نشد؛ " + reason
+        rows.append(CheckRow(code, title, value, DEMAND_UNITS.get(dkey, unit), case, capacity,
+                             unit, status, reason, trace))
+    verdict = NOT_VERIFIABLE
+    if rows and all(r.status in (PASS, FAIL) for r in rows):
+        verdict = PASS if all(r.status == PASS for r in rows) else FAIL
+    return DesignReport(
+        member=member_id,
+        complete=env.complete and record is not None and not conflicts,
+        verdict=verdict,
+        reasons=tuple(reasons),
+        record=dict(record) if record else None,
+        record_issues=record_issues,
+        demand=demand,
+        rows=tuple(rows),
+        slenderness=slenderness(project, member_id),
+    )
