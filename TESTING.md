@@ -484,3 +484,29 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3 -m unittest discover -s tests -
 - مجموعهٔ کامل سیستم، نه بخش: ۱۹۸۹ اجرا؛ ۶ FAIL + ۴ ERROR همه tkinter؛ ۶۴ skip؛ موفق (محاسبه‌شده) ۱۹۱۵.
 - PySide6 venv: ۶۶ OK در هفت مجموعه.
 - **اجرا نشده:** Windows CI؛ ساخت نصاب (ISCC)؛ نصب و اجرای نصاب روی ویندوز. این موارد در `WINDOWS_DISTRIBUTION_CHECKPOINT.md` به‌عنوان گام‌های بعدی ثبت شده‌اند.
+
+
+## اجرای کامل در CI-venv (Ubuntu 24.04، Python 3.12.3، با tkinter و PySide6 و Xvfb) — ۲۰۲۶-۱۲-۱۳
+
+محیط: `python3 -m venv --system-site-packages`؛ `requirements-test.txt` نصب‌شده (PySide6 6.7.3، ReportLab 4.2.0، pypdf 4.3.1)؛ `env -i` با `PYTHONPATH=src PYTHONDONTWRITEBYTECODE=1 QT_QPA_PLATFORM=offscreen PYTHONUTF8=1 PYTHONIOENCODING=utf-8`؛ اجرای partition-ها (نه تک‌فرایند، چون از محدودیت ۳۰۰ ثانیه‌ای sandbox بیشتر است). بخش‌های Tk با `xvfb-run -a` اجرا شدند.
+
+| partition | دستور | نتیجه |
+|---|---|---|
+| `test_[a-d]*.py` | `xvfb-run -a … unittest discover -s tests -p "test_[a-d]*.py"` | 184 OK |
+| `test_fem*.py` | `… -p "test_fem*.py"` | 21 OK |
+| `test_frame2d*.py` | `… -p "test_frame2d*.py"` | 10 OK |
+| `test_[g-l]*.py` | `… -p "test_[g-l]*.py"` | 557 OK، ۷ skip (عمدی: `test_linalg_robustness`، پرچم‌های هدف در گروه D) |
+| `test_[m-r]*.py` | `xvfb-run -a … -p "test_[m-r]*.py"` | 280 OK، بدون skip |
+| `test_[s-z]*.py` | `… -p "test_[s-z]*.py"` | 656 OK، بدون skip |
+| `test_frame3d_[a-m]*.py` | `… -p "test_frame3d_[a-m]*.py"` | 163 OK |
+| `test_frame3d_[n-z]*.py` | `… -p "test_frame3d_[n-z]*.py"` | 255 OK |
+
+**جمع:** ۲۱۲۶ اجرا؛ ۰ FAIL؛ ۰ ERROR؛ ۷ skip (همه عمدی)؛ ۲۱۱۹ موفق. (شمارش دقیق از خروجی `Ran …` و `OK (skipped=…)` هر partition.)
+
+**بخش‌های Tk که قبلاً skip می‌شدند** (`test_plot_canvas`، `test_d3_6_3_input_invalidation`) اکنون زیر Xvfb اجرا و پاس شدند (۵۳ و ۴۶ تست).
+
+**پایداری ReproducibilityTest:** ۵۰ اجرای جدا با محیط تمیز (`env -i`) پاس؛ قبل از رفع، شکست متناوب در حدود ۱ از ۲۵ اجرا رخ می‌داد (ریشه: زمان احراز در هویت provenance؛ رفع با `attested_at` صریح در فیکسچر، پیش‌فرض زمان فعلی برای تولید حفظ شده است).
+
+**خطای `errors=1` قبلی** (`test_design_steel_tension`، `test_g10*`، `test_codes_registry`): از `PYTHONPATH=../src` نسبی (مربوط به پوشهٔ tests) در دستوری که از ریشهٔ مخزن اجرا می‌شد، ناشی شد (`ModuleNotFoundError: structpin`). با مسیر صحیح هر سه ماژول پاس‌اند؛ تغییر کد لازم نبود.
+
+**اجرا نشده / محدودیت:** اجرای تک‌دستوری `python -m unittest discover -s tests -v` در GitHub Actions انجام می‌شود (نه در sandbox)؛ اعتبارسنجی Windows (نصاب، نصب، اجرا، حذف) هنوز اجرا نشده است.

@@ -367,7 +367,7 @@ class CodeRegistry:
                   source_sha256=source.file_sha256)
         return ed
 
-    def attest_source(self, code_id, edition_id, *, store, source, actor, credential=None):
+    def attest_source(self, code_id, edition_id, *, store, source, actor, credential=None, attested_at=None):
         """احراز اصالت منبع (G-10).
 
         شرط‌ها: مرجع در مخزن نسخه‌دار مرجع‌های مجاز فعال باشد؛ نشانی انتشار https معتبر باشد؛ سابقهٔ
@@ -427,9 +427,22 @@ class CodeRegistry:
             self._clear_reviews(ed)
             if ed.verification == VerificationStatus.VERIFIED:
                 self._reset_after_change(ed, reason="source changed")
+        # زمان احراز: پیش‌فرض زمان فعلی؛ مقدار صریح (مثلاً در آزمون‌ها) باید ISO با منطقهٔ زمانی باشد.
+        # این زمان جزو digest بازبینی و در نتیجه snapshot و provenance است؛ بدون مقدار صریح، هر اجرا
+        # به‌خاطر ثانیهٔ متفاوت هویت متفاوت می‌سازد.
+        if attested_at is None:
+            stamp = _utc_now()
+        else:
+            try:
+                parsed = datetime.fromisoformat(attested_at)
+            except (TypeError, ValueError) as exc:
+                raise RegistryError("attested_at باید زمان ISO باشد") from exc
+            if parsed.tzinfo is None:
+                raise RegistryError("attested_at باید منطقهٔ زمانی داشته باشد")
+            stamp = attested_at
         ed.source_attestation = SourceAttestation(
             file_sha256=recomputed, authority=source.authority, attested_by=attester,
-            attested_at=_utc_now(), store_ref=f"sha256:{recomputed}",
+            attested_at=stamp, store_ref=f"sha256:{recomputed}",
             attested_by_principal=principal, signature=signature, signed_payload=payload,
             provenance_principal=provenance.acquired_by, provenance_payload=provenance.signed_payload,
             provenance_signature=provenance.signature, authority_version=self.authorities.version,

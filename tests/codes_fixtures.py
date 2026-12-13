@@ -130,7 +130,7 @@ def authoritative_verify(reg, code_id, edition_id, *, actor="tester", content=No
         actor = reviewer
         text = reg.attestation_payload_for(code_id, edition_id, ed.source, actor=actor)
         reg.attest_source(code_id, edition_id, store=STORE, source=ed.source, actor=actor,
-                          credential=(actor, sign(actor, text)))
+                          credential=(actor, sign(actor, text)), attested_at=stamp)
         text = reg.metadata_binding_payload_for(code_id, edition_id, actor=actor, bound_at=stamp)
         reg.bind_source_metadata(code_id, edition_id, actor=actor, credential=(actor, sign(actor, text)),
                                  bound_at=stamp)
@@ -140,7 +140,7 @@ def authoritative_verify(reg, code_id, edition_id, *, actor="tester", content=No
             reg.verify_parameter(code_id, edition_id, pid, actor=actor, verified_at=stamp,
                                  source_page="1", credential=(actor, sign(actor, text)))
     else:
-        reg.attest_source(code_id, edition_id, store=STORE, source=ed.source, actor=actor)
+        reg.attest_source(code_id, edition_id, store=STORE, source=ed.source, actor=actor, attested_at=stamp)
         for pid in list(ed.parameters):
             reg.verify_parameter(code_id, edition_id, pid, actor=actor, verified_at=stamp,
                                  source_page="1")
