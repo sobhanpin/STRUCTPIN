@@ -21,6 +21,7 @@ from structpin.gui.panels import (
     status_text,
 )
 from structpin.gui.viewport import MODE_ADD_MEMBER, MODE_ADD_NODE, MODE_SELECT, Viewport
+from structpin.services.edit_history import EditHistory
 from structpin.services.member_diagrams import governing, plane_series
 from structpin.services.member_envelope import member_envelope
 from structpin.services.steel_design import design_member
@@ -53,6 +54,8 @@ class MainWindow(QMainWindow):
         self.project = project or SpaceProject("Untitled")
         self.path = None
         self.dirty = False
+        self.history = EditHistory()
+        self.history.reset(self.project.to_dict())
         self._pending_member_node = None
         self._node_counter = 0
         self._member_counter = 0
@@ -143,6 +146,15 @@ class MainWindow(QMainWindow):
             act.triggered.connect(slot)
             analysis_menu.addAction(act)
 
+        edit_menu = self.menuBar().addMenu("ویرایش")
+        self.undo_action = QAction("واگرد", self)
+        self.undo_action.setShortcut("Ctrl+Z")
+        self.undo_action.triggered.connect(self.undo_edit)
+        edit_menu.addAction(self.undo_action)
+        self.redo_action = QAction("بازگرد", self)
+        self.redo_action.setShortcuts(["Ctrl+Y", "Ctrl+Shift+Z"])
+        self.redo_action.triggered.connect(self.redo_edit)
+        edit_menu.addAction(self.redo_action)
         tb = self.addToolBar("ابزار")
         tb.setObjectName("main_toolbar")
         self.mode_actions = {}
@@ -210,7 +222,40 @@ class MainWindow(QMainWindow):
 
     def _changed(self):
         self.dirty = True
+        self.history.record(self.project.to_dict())
         self.refresh_all()
+
+    def _reset_history(self):
+        self.history.reset(self.project.to_dict())
+        self.viewport.select(None, None)
+        self._update_history_actions()
+
+    def undo_edit(self):
+        """واگرد آخرین تغییر تعریف مدل. نتایج هم با همان وضعیت بازمی‌گردند."""
+        if not self.history.can_undo:
+            self.statusBar().showMessage("گامی برای واگرد وجود ندارد")
+            return
+        state = self.history.undo()
+        self.project = SpaceProject.from_dict(state)
+        self.dirty = True
+        self.viewport.select(None, None)
+        self.refresh_all()
+
+    def redo_edit(self):
+        if not self.history.can_redo:
+            self.statusBar().showMessage("گامی برای بازگرد وجود ندارد")
+            return
+        state = self.history.redo()
+        self.project = SpaceProject.from_dict(state)
+        self.dirty = True
+        self.viewport.select(None, None)
+        self.refresh_all()
+
+    def _update_history_actions(self):
+        if not hasattr(self, "undo_action"):
+            return
+        self.undo_action.setEnabled(self.history.can_undo)
+        self.redo_action.setEnabled(self.history.can_redo)
 
     def _next_id(self, prefix, existing, counter_attr):
         n = getattr(self, counter_attr)
@@ -230,6 +275,7 @@ class MainWindow(QMainWindow):
         self._refresh_panels()
         self._refresh_scene()
         self._refresh_summary()
+        self._update_history_actions()
         title = os.path.basename(self.path) if self.path else "بدون نام"
         self.setWindowTitle(f"STRUCTPIN — {title}{' *' if self.dirty else ''}")
 
@@ -461,6 +507,7 @@ class MainWindow(QMainWindow):
         if not self._confirm_discard():
             return
         self.project = SpaceProject("Untitled")
+        self._reset_history()
         self.path = None
         self.dirty = False
         self.viewport.select(None, None)
@@ -478,6 +525,7 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "خطا در باز کردن پروژه", str(exc))
             return
         self.project = loaded
+        self._reset_history()
         self.path = path
         self.dirty = False
         self.viewport.select(None, None)
@@ -609,6 +657,9 @@ class MainWindow(QMainWindow):
                                 "مدل خطاهایی دارد. فهرست خطاها را در پنل «مدل» ببینید:\n\n" +
                                 "\n".join(f"• {i.message}" for i in exc.issues))
             return
+        # نتیجه‌ها تغییر کرده‌اند ولی تعریف مدل نه؛ وضعیت تاریخچه باید نتیجه‌ها را هم داشته باشد
+        # تا واگرد یک ویرایش بعدی، نتیجهٔ معتبر همان مدل را بازگرداند.
+        self.history.record(self.project.to_dict())
         ok = [n for n, s in statuses.items() if s == "verified"]
         failed = [n for n, s in statuses.items() if s == "failed"]
         msg = f"تحلیل: {len(ok)} معتبر"
@@ -638,6 +689,7 @@ class MainWindow(QMainWindow):
         if not self._confirm_discard():
             return False
         self.project = project
+        self._reset_history()
         self.path = None
         self.dirty = True
         self.viewport.select(None, None)

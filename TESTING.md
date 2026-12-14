@@ -510,3 +510,25 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3 -m unittest discover -s tests -
 **خطای `errors=1` قبلی** (`test_design_steel_tension`، `test_g10*`، `test_codes_registry`): از `PYTHONPATH=../src` نسبی (مربوط به پوشهٔ tests) در دستوری که از ریشهٔ مخزن اجرا می‌شد، ناشی شد (`ModuleNotFoundError: structpin`). با مسیر صحیح هر سه ماژول پاس‌اند؛ تغییر کد لازم نبود.
 
 **اجرا نشده / محدودیت:** اجرای تک‌دستوری `python -m unittest discover -s tests -v` در GitHub Actions انجام می‌شود (نه در sandbox)؛ اعتبارسنجی Windows (نصاب، نصب، اجرا، حذف) هنوز اجرا نشده است.
+
+
+## اصلاح شمارش پارتیشن‌ها و افزودهٔ واگرد/بازگرد — ۲۰۲۶-۱۲-۱۳ (ادامه)
+
+**اصلاح یک نقص شمارش:** پارتیشن‌های قبلی هیچ‌کدام ماژول‌های با نام `test_e*` را پوشش نمی‌دادند. دو ماژول از این دست وجود داشت و در هیچ مجموع کامل ثبت‌شده‌ای نبود:
+- `test_engineering_report_model.py` (۱۵ تست؛ از مرحلهٔ گزارش PDF). این ماژول در آن زمان جداگانه اجرا شده بود ولی در مجموع کامل نیامده بود.
+- `test_edit_history.py` (۱۳ تست؛ جدید در این مرحله).
+مجموع‌های تاریخی در این فایل دست‌نخورده‌اند؛ هر دو ماژول اکنون اجرا و پاس شده‌اند (`discover -s tests` در CI همهٔ ماژول‌ها را شامل می‌شود؛ فقط پارتیشن‌های دستی این دو را جا انداخته بودند).
+
+**ماژول‌های جدید:** `tests/test_edit_history.py` (۱۳ OK، بدون Qt)، `tests/test_gui_undo.py` (۶ OK، PySide6 زیر Xvfb).
+
+**پارتیشن‌های اجراشدهٔ این مرحله (CI-venv، Xvfb، env -i):**
+- `test_[a-d]*.py`: 184 OK
+- `test_fem*.py`: 21 OK
+- `test_frame2d*.py`: 10 OK
+- `test_[g-l]*.py`: 563 OK، ۷ skip عمدی (شامل ۶ تست جدید واگرد)
+- `test_[m-r]*.py`: 280 OK
+- `test_[s-z]*.py`: 656 OK
+- `test_edit_history.py`: 13 OK؛ `test_engineering_report_model.py`: 15 OK
+- `test_gui_qt_window`، `test_gui_steel`، `test_gui_diagrams`، `test_gui_exchange`، `test_steel_pdf_content`، `test_app_routing`، `test_gui_scene_mapping`: همه OK
+
+پارتیشن‌های `frame3d a–m` و `n–z` در این مرحلهٔ واگرد دوباره اجرا نشده‌اند (تغییر در GUI و تاریخچه روی solver اثری ندارد)؛ اجرای نهایی کامل باید پیش از انتشار تکرار شود.
