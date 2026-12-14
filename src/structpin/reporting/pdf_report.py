@@ -22,6 +22,7 @@ from reportlab.platypus import (
 
 from structpin.services.engineering_report import REPORT_SCHEMA
 from structpin.unit_names import FORCE, MOMENT
+from structpin.services.result_view import CONVENTIONS
 
 def _font_candidates():
     """ترتیب جست‌وجو: فونت همراه بسته (همیشه در دسترس)، سپس متغیر محیطی، سپس فونت‌های سیستم."""
@@ -84,6 +85,22 @@ class _Styles:
                                       textColor=colors.HexColor("#8a1c1c"))
 
 
+NOISE_RELATIVE_TOL = 1e-9   # نمایش: |v| ≤ 1e-9 × بزرگ‌ترین قدر مطلق همان جدول، صفر چاپ می‌شود (نویز حل‌گر)
+
+
+def _snap(values, scale):
+    """مقدار نمایشی: نویز عددی نسبت به مقیاس جدول صفر می‌شود. مقدار ذخیره‌شده تغییری نمی‌کند."""
+    if not scale or scale <= 0.0:
+        return list(values)
+    cut = NOISE_RELATIVE_TOL * scale
+    return [0.0 if abs(v) <= cut else v for v in values]
+
+
+def _scale_of(rows):
+    vals = [abs(v) for row in rows for v in row]
+    return max(vals) if vals else 0.0
+
+
 def _num(value, digits=6):
     if value is None:
         return "—"
@@ -114,6 +131,9 @@ def _diagram(values, x_label, y_label, title):
     plot.width, plot.height = 150 * mm, 30 * mm
     xs = [v[0] for v in values]
     ys = [v[1] for v in values]
+    # نمایش: سری‌ای که فقط نویز عددی است صفر رسم می‌شود؛ در غیر این صورت نویز نسبت به مقیاس سری صفر می‌شود
+    ys_scale = max((abs(y) for y in ys), default=0.0)
+    ys = [0.0] * len(ys) if ys_scale < 1e-6 else _snap(ys, ys_scale)
     plot.data = [list(zip(xs, ys))]
     plot.lines[0].strokeColor = colors.HexColor("#0b3c5d")
     plot.lines[0].strokeWidth = 1.2
@@ -237,6 +257,8 @@ def render_pdf(model, path):
 
     # ---- نتایج معتبر
     story.append(Paragraph(_shape("۷. نتایج تحلیل (فقط معتبر و جاری)"), st.h1))
+    for line in CONVENTIONS:
+        story.append(Paragraph(_shape("• " + line), st.small))
     verified = [r for r in model.results if r.status == "verified"]
     if not verified:
         story.append(Paragraph(_shape("هیچ نتیجهٔ معتبر و جاری برای نمایش وجود ندارد."), st.warning))
@@ -247,18 +269,35 @@ def render_pdf(model, path):
                 f"بیشینهٔ قدر مطلق تغییرمکان: {_num(r.max_displacement[0])} "
                 f"در گره {r.max_displacement[1]} مؤلفهٔ {r.max_displacement[2]} "
                 f"(m برای انتقال، rad برای دوران)."), st.body))
+            disp_scale = _scale_of([vals for _n, vals in r.displacements])
             block.append(_table(["گره", "ux (m)", "uy (m)", "uz (m)", "rx (rad)", "ry (rad)", "rz (rad)"],
-                                [(n, *[_num(v) for v in vals]) for n, vals in r.displacements], st))
+                                [(n, *[_num(v) for v in _snap(vals, disp_scale)]) for n, vals in r.displacements], st))
             if r.reactions:
-                block.append(Paragraph(_shape("واکنش تکیه‌گاهی (N و N·m؛ جهت سراسری):"), st.h2))
-                block.append(_table(["گره", "Fx (N)", "Fy (N)", "Fz (N)", "Mx (N·m)", "My (N·m)", "Mz (N·m)"],
-                                    [(n, *[_num(v) for v in vals]) for n, vals in r.reactions], st))
-            ends = []
-            for m, qi, qj in r.end_actions:
-                ends.append((m, "i", *[_num(v) for v in qi]))
-                ends.append((m, "j", *[_num(v) for v in qj]))
-            block.append(Paragraph(_shape("نیروهای انتهای عضو (دستگاه محلی؛ N و N·m):"), st.h2))
-            block.append(_table(["عضو", "انتها", FORCE, "Vy", "Vz", "T", "My", "Mz"], ends, st))
+                block.append(Paragraph(_shape(
+                    f"واکنش تکیه‌گاهی در دستگاه سراسری ({FORCE} و {MOMENT}؛ نیروی وارد از تکیه‌گاه بر سازه):"), st.h2))
+                reac_scale = _scale_of([vals for _n, vals in r.reactions])
+                block.append(_table(["گره", f"Fx ({FORCE})", f"Fy ({FORCE})", f"Fz ({FORCE})",
+                                     f"Mx ({MOMENT})", f"My ({MOMENT})", f"Mz ({MOMENT})"],
+                                    [(n, *[_num(v) for v in _snap(vals, reac_scale)]) for n, vals in r.reactions],
+                                    st))
+            if r.member_ends:
+                block.append(Paragraph(_shape(
+                    "نیروهای انتهای عضو — I و J ابتدا و انتهای عضو هستند؛ گرهٔ هر انتها در ستون «گره» آمده است. "
+                    "نیرو از گره بر عضو وارد می‌شود."), st.small))
+                block.append(Paragraph(_shape(
+                    f"نیروهای انتهای عضو — دستگاه محلی عضو؛ N، Vy، Vz بر حسب {FORCE} و T، My، Mz بر حسب {MOMENT}؛ "
+                    "محور محلی x از گرهٔ I به گرهٔ J است"), st.h2))
+                end_scale = _scale_of([row[3] for row in r.member_ends] + [row[4] for row in r.member_ends])
+                block.append(_table(["عضو", "انتها", "گره", "N", "Vy", "Vz", "T", "My", "Mz"],
+                                    [(m, e, n, *[_num(v) for v in _snap(loc, end_scale)])
+                                     for m, e, n, loc, _g in r.member_ends], st))
+                block.append(Paragraph(_shape(
+                    f"نیروهای انتهای عضو — دستگاه سراسری؛ Fx، Fy، Fz بر حسب {FORCE} و Mx، My، Mz بر حسب {MOMENT}"),
+                    st.h2))
+                block.append(_table(["عضو", "انتها", "گره"] + [f"{h} ({FORCE if i < 3 else MOMENT})" for i, h in
+                                                              enumerate(("Fx", "Fy", "Fz", "Mx", "My", "Mz"))],
+                                    [(m, e, n, *[_num(v) for v in _snap(glb, end_scale)])
+                                     for m, e, n, _loc, glb in r.member_ends], st))
             for w in r.warnings:
                 block.append(Paragraph(_shape("هشدار موتور: " + w), st.warning))
         else:
@@ -293,7 +332,9 @@ def render_pdf(model, path):
     for e in model.envelopes:
         block = [Paragraph(_shape(f"عضو {e.member}: {e.reason}"), st.h2)]
         if e.complete:
-            rows = [(lbl, _num(v), u, c or "—", _num(x, 4) if x is not None else "—", sd or "—")
+            env_scale = _scale_of([[v] for _l, v, *_r in e.rows if v is not None])
+            rows = [(lbl, _num(v) if v is None else _num(_snap([v], env_scale)[0]), u, c or "—",
+                     _num(x, 4) if x is not None else "—", sd or "—")
                     for lbl, v, u, c, x, sd in e.rows]
             block.append(_table(["کمیت", "مقدار", "واحد", "حالت بار/ترکیب حاکم", "x (m)", "حد"], rows, st))
             block.append(Paragraph(_shape("علامت N: کشش مثبت. |V| و |M| قدر مطلق‌اند."), st.small))
@@ -321,8 +362,10 @@ def render_pdf(model, path):
         block.append(Paragraph(_shape(f"حکم کلی: {sr.verdict}"), st.h2))
         for reason in sr.reasons:
             block.append(Paragraph(_shape("• " + reason), st.body))
-        rows = [(title, _num(dem), du, dc or "—", "NOT_VERIFIABLE" if cap is None else _num(cap),
-                 status, reason) for title, dem, du, dc, cap, status, reason in sr.rows]
+        dem_scale = _scale_of([[dem] for _t, dem, *_r in sr.rows if dem is not None])
+        rows = [(title, "—" if dem is None else _num(_snap([dem], dem_scale)[0]), du, dc or "—",
+                 "NOT_VERIFIABLE" if cap is None else _num(cap), status, reason)
+                for title, dem, du, dc, cap, status, reason in sr.rows]
         block.append(_table(["حالت حدی", "تقاضا", "واحد", "حالت بار", "ظرفیت", "وضعیت", "دلیل"], rows, st))
         if sr.slenderness:
             srows = [(axis, _num(v["radius_of_gyration_m"]), _num(v["effective_length_m"]),

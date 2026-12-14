@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from structpin.canonical_json import sha256_text, strict_json
 from structpin.services.member_diagrams import PLANE_INFO, governing, plane_series
 from structpin.services.member_envelope import member_envelope
+from structpin.services.result_view import CONVENTIONS, result_view
 from structpin.services.space_project import RESTRAINT_FIELDS, UNITS
 from structpin.unit_names import FORCE, MOMENT
 from structpin.services.steel_design import design_member
@@ -46,7 +47,8 @@ class ResultRecord:
     reason: str
     displacements: tuple = ()     # ((node, (ux..rz)), ...) فقط verified
     reactions: tuple = ()         # فقط تکیه‌گاه‌ها، فقط verified
-    end_actions: tuple = ()       # ((member, qi(6), qj(6)), ...) فقط verified
+    end_actions: tuple = ()       # ((member, qi(6), qj(6)), ...) فقط verified (سازگاری با نسخه‌های قبلی)
+    member_ends: tuple = ()       # ((member, end 'I'|'J', node, local(6), global(6)), ...) از result_view
     warnings: tuple = ()
     max_displacement: object = None   # (مقدار، گره، مؤلفه) فقط verified
 
@@ -127,8 +129,11 @@ def _result_record(project, name):
         return ResultRecord(name, kind, status,
                             f"تحلیل ناموفق بوده است؛ علت موتور: {project.results[name]['failed']}")
     res = project.verified_result(name)
+    # همان سرویس نمای نتیجه که رابط گرافیکی استفاده می‌کند؛ محاسبهٔ دوم وجود ندارد
+    view = result_view(project, name)
     disp = tuple((n, tuple(v)) for n, v in sorted(res["displacements"].items()))
-    reac = tuple((n, tuple(v)) for n, v in sorted(res["reactions"].items()) if n in project.restraints)
+    reac = tuple((row[0], tuple(row[1:])) for row in view["reactions"])
+    member_ends = tuple((e["member"], e["end"], e["node"], e["local"], e["global"]) for e in view["member_ends"])
     ends = tuple((m, tuple(a[0]), tuple(a[1])) for m, a in sorted(res["member_end_actions"].items()))
     best = None
     for node, vals in disp:
@@ -138,7 +143,7 @@ def _result_record(project, name):
                 best = candidate
     max_disp = None if best is None else (best[3], best[1], best[2])
     return ResultRecord(name, kind, status, "معتبر و جاری (fingerprint با ورودی‌های فعلی برابر است)",
-                        displacements=disp, reactions=reac, end_actions=ends,
+                        displacements=disp, reactions=reac, end_actions=ends, member_ends=member_ends,
                         warnings=tuple(res["warnings"]), max_displacement=max_disp)
 
 
