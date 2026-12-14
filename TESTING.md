@@ -547,9 +547,9 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3 -m unittest discover -s tests -
 | `test_[s-z]*.py` | 656 OK |
 | `test_e*.py` | 28 OK (`test_edit_history` ۱۳، `test_engineering_report_model` ۱۵) |
 
-**جمع این مرحله (غیر Frame3D):** ۱۷۹۳ اجرا؛ ۰ FAIL؛ ۰ ERROR؛ ۷ skip عمدی.
+**جمع این مرحله (غیر Frame3D):** ۱۷۶۳ اجرا؛ ۰ FAIL؛ ۰ ERROR؛ ۷ skip عمدی. (جمع: ۱۸۴ + ۲۱ + ۱۰ + ۵۷۱ + ۲۹۳ + ۶۵۶ + ۲۸ = ۱۷۶۳)
 **Frame3D:** `test_frame3d_[a-m]` ۱۶۳ و `[n-z]` ۲۵۵ OK در آخرین اجرای کامل (پیش از این مرحله). این مرحله هیچ کد solver را تغییر نداد (`git status`: فقط GUI، services/result_view و آزمون‌ها)؛ بنابراین در این مرحله دوباره اجرا نشدند.
-**جمع کل آخرین اجرای کامل شناخته‌شده:** ۲۱۵۳ اجرا؛ ۰ FAIL؛ ۰ ERROR؛ ۷ skip عمدی.
+**جمع کل شناخته‌شده (این مرحله + Frame3D از آخرین اجرای کامل):** ۱۷۶۳ + ۴۱۸ = ۲۱۸۱ اجرا؛ ۰ FAIL؛ ۰ ERROR؛ ۷ skip عمدی.
 
 **آزمون‌های جدید از این مرحله:** `test_result_view` (۱۳ OK)، `test_gui_results_panel` (۸ OK)، و آزمون‌های موجود `test_gui_qt_window` (۲۰ OK) که جدول‌های پنل را می‌سنجد.
 
