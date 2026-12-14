@@ -532,3 +532,25 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3 -m unittest discover -s tests -
 - `test_gui_qt_window`، `test_gui_steel`، `test_gui_diagrams`، `test_gui_exchange`، `test_steel_pdf_content`، `test_app_routing`، `test_gui_scene_mapping`: همه OK
 
 پارتیشن‌های `frame3d a–m` و `n–z` در این مرحلهٔ واگرد دوباره اجرا نشده‌اند (تغییر در GUI و تاریخچه روی solver اثری ندارد)؛ اجرای نهایی کامل باید پیش از انتشار تکرار شود.
+
+
+## پنل نتایج کامل (2026-12-13)
+محیط: CI-venv (Ubuntu 24.04، Python 3.12.3، tkinter، PySide6 6.7.3)، `env -i`، `xvfb-run -a` برای بخش‌های Tk و Qt، اجرای partition-ها.
+
+| partition | نتیجه |
+|---|---|
+| `test_[a-d]*.py` | 184 OK |
+| `test_fem*.py` | 21 OK |
+| `test_frame2d*.py` | 10 OK |
+| `test_[g-l]*.py` | 571 OK، ۷ skip عمدی (`test_linalg_robustness`) |
+| `test_[m-r]*.py` | 293 OK (شامل `test_result_view`) |
+| `test_[s-z]*.py` | 656 OK |
+| `test_e*.py` | 28 OK (`test_edit_history` ۱۳، `test_engineering_report_model` ۱۵) |
+
+**جمع این مرحله (غیر Frame3D):** ۱۷۹۳ اجرا؛ ۰ FAIL؛ ۰ ERROR؛ ۷ skip عمدی.
+**Frame3D:** `test_frame3d_[a-m]` ۱۶۳ و `[n-z]` ۲۵۵ OK در آخرین اجرای کامل (پیش از این مرحله). این مرحله هیچ کد solver را تغییر نداد (`git status`: فقط GUI، services/result_view و آزمون‌ها)؛ بنابراین در این مرحله دوباره اجرا نشدند.
+**جمع کل آخرین اجرای کامل شناخته‌شده:** ۲۱۵۳ اجرا؛ ۰ FAIL؛ ۰ ERROR؛ ۷ skip عمدی.
+
+**آزمون‌های جدید از این مرحله:** `test_result_view` (۱۳ OK)، `test_gui_results_panel` (۸ OK)، و آزمون‌های موجود `test_gui_qt_window` (۲۰ OK) که جدول‌های پنل را می‌سنجد.
+
+**اجرا نشده:** اعتبارسنجی ویندوز (ساخت، نصب، اجرا، حذف). هیچ ادعای ویندوز در این مرحله نیست.

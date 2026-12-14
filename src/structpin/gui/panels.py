@@ -413,6 +413,8 @@ class ResultsPanel(QWidget):
     selectionChanged = Signal(object, bool, float)
     diagramChanged = Signal()
     envelopeMemberChanged = Signal(str)
+    memberRequested = Signal(str)
+    nodeRequested = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -435,15 +437,30 @@ class ResultsPanel(QWidget):
         dr.addWidget(QLabel("مقیاس:"))
         dr.addWidget(self.scale)
         layout.addLayout(dr)
-        self.disp = _table(["گره", "ux", "uy", "uz", "rx", "ry", "rz"])
-        self.reac = _table(["گره", "Fx", "Fy", "Fz", "Mx", "My", "Mz"])
-        self.forces = _table(["عضو", "انتها", "N", "Vy", "Vz", "T", "My", "Mz"])
-        layout.addWidget(QLabel("تغییرمکان گره‌ها"))
+        from structpin.services.result_view import DISPLACEMENT_HEADERS, GLOBAL_HEADERS, LOCAL_HEADERS
+        from structpin.unit_names import FORCE, MOMENT
+        self.conventions = QLabel("")
+        self.conventions.setWordWrap(True)
+        self.disp = _table(["گره"] + [f"{c} ({'m' if i < 3 else 'rad'})"
+                                     for i, c in enumerate(DISPLACEMENT_HEADERS)])
+        self.reac = _table(["گره"] + [f"{h} ({FORCE if i < 3 else MOMENT})"
+                                     for i, h in enumerate(GLOBAL_HEADERS)])
+        local_units = {"N": FORCE, "Vy": FORCE, "Vz": FORCE, "T": MOMENT, "My": MOMENT, "Mz": MOMENT}
+        self.forces_local = _table(["عضو", "انتها", "گره"] + [f"{h} ({local_units[h]})" for h in LOCAL_HEADERS])
+        self.forces_global = _table(["عضو", "انتها", "گره"] + [
+            f"{h} ({FORCE if i < 3 else MOMENT})" for i, h in enumerate(GLOBAL_HEADERS)])
+        self.forces = self.forces_local      # نام قدیمی برای سازگاری
+        for t in (self.disp, self.reac, self.forces_local, self.forces_global):
+            t.itemSelectionChanged.connect(lambda t=t: self._on_row_selected(t))
+        layout.addWidget(self.conventions)
+        layout.addWidget(QLabel("تغییرمکان گره‌ها (m و rad)"))
         layout.addWidget(self.disp)
-        layout.addWidget(QLabel("واکنش تکیه‌گاهی"))
+        layout.addWidget(QLabel("واکنش تکیه‌گاهی (در دستگاه سراسری؛ کلیک = انتخاب گره)"))
         layout.addWidget(self.reac)
-        layout.addWidget(QLabel("نیروهای انتهای اعضا (محلی)"))
-        layout.addWidget(self.forces)
+        layout.addWidget(QLabel("نیروهای انتهای اعضا — دستگاه محلی عضو (کلیک = انتخاب عضو)"))
+        layout.addWidget(self.forces_local)
+        layout.addWidget(QLabel("نیروهای انتهای اعضا — دستگاه سراسری"))
+        layout.addWidget(self.forces_global)
         self.warnings = QLabel("")
         self.warnings.setWordWrap(True)
         layout.addWidget(self.warnings)
@@ -531,27 +548,38 @@ class ResultsPanel(QWidget):
         self._refresh_tables(project)
 
     def _refresh_tables(self, project):
-        from structpin.gui import scene as scn
+        from structpin.services.result_view import CONVENTIONS, result_view
         name = self.target.currentData()
+        for t in (self.disp, self.reac, self.forces_local, self.forces_global):
+            t.setRowCount(0)
         if not name:
             self.status.setText("هیچ الگو یا ترکیبی تعریف نشده است")
-            for t in (self.disp, self.reac, self.forces):
-                t.setRowCount(0)
             self.warnings.setText("")
+            self.conventions.setText("")
             return
-        status = project.result_status(name)
-        self.status.setText(f"وضعیت {name}: {status_text(status)}")
-        if status != "verified":
-            for t in (self.disp, self.reac, self.forces):
-                t.setRowCount(0)
-            self.warnings.setText("نتیجهٔ معتبر برای نمایش موجود نیست." if status != "stale"
-                                  else "نتیجه قدیمی است؛ مدل تغییر کرده. تحلیل را دوباره اجرا کنید.")
+        view = result_view(project, name)
+        self.status.setText(f"وضعیت {name}: {status_text(view['status'])}")
+        self.conventions.setText("علامت‌ها و واحدها:\n" + "\n".join("• " + c for c in CONVENTIONS))
+        if view["status"] != "verified":
+            # هیچ عددی برای نتیجهٔ غیرمعتبر نمایش داده نمی‌شود؛ فقط وضعیت و علت
+            self.warnings.setText(view["message"])
             return
-        tables = scn.result_tables(project, name)
-        _fill(self.disp, tables["displacements"])
-        _fill(self.reac, tables["reactions"])
-        _fill(self.forces, [(m, e, *vals) for m, e, *vals in tables["member_forces"]])
-        self.warnings.setText("\n".join(tables["warnings"]) or "هشداری از موتور تحلیل گزارش نشده است.")
+        _fill(self.disp, view["displacements"])
+        _fill(self.reac, view["reactions"])
+        _fill(self.forces_local, [(e["member"], e["end"], e["node"], *e["local"]) for e in view["member_ends"]])
+        _fill(self.forces_global, [(e["member"], e["end"], e["node"], *e["global"]) for e in view["member_ends"]])
+        self.warnings.setText("\n".join(view["warnings"]) or "هشداری از موتور تحلیل گزارش نشده است.")
+
+    def _on_row_selected(self, table):
+        row = table.currentRow()
+        if row < 0:
+            return
+        first = table.item(row, 0)
+        if table in (self.forces_local, self.forces_global):
+            if first is not None:
+                self.memberRequested.emit(first.text())
+        elif first is not None:
+            self.nodeRequested.emit(first.text())
 
     def _emit(self, *_):
         name = self.target.currentData()

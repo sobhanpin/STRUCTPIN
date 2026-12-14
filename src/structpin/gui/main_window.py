@@ -202,6 +202,8 @@ class MainWindow(QMainWindow):
         rp = self.results_panel
         rp.selectionChanged.connect(lambda *_: self._refresh_scene())
         rp.diagramChanged.connect(self._refresh_diagrams)
+        rp.memberRequested.connect(lambda m: self.viewport.select(None, m))
+        rp.nodeRequested.connect(lambda n: self.viewport.select(n, None))
         rp.envelopeMemberChanged.connect(lambda _m: self._refresh_envelope())
         sp = self.steel_panel
         sp.saveRecord.connect(self._save_steel)
