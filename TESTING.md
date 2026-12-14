@@ -569,10 +569,10 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3 -m unittest discover -s tests -
 | `test_[s-z]*.py` | 656 OK |
 | `test_e*.py` | 38 OK (شامل ۱۰ تست گزارش مهندسی و ۱۳ تست واگرد و ۱۵ تست گزارش قبلی) |
 
-**جمع (غیر Frame3D):** 1,825 اجرا؛ ۰ FAIL؛ ۰ ERROR؛ ۷ skip عمدی.
+**جمع (غیر Frame3D):** ۱۷۸۴ اجرا؛ ۰ FAIL؛ ۰ ERROR؛ ۷ skip عمدی (۱۸۴ + ۲۱ + ۱۰ + ۵۷۱ + ۳۰۴ + ۶۵۶ + ۳۸).
 **Frame3D:** آخرین اجرای کامل 163 و 255 OK (پیش از این مرحله). این مرحله هیچ فایل solver، design، codes یا model را تغییر نداد (`git status` بررسی شد).
 
-**جمع کل شناخته‌شده:** 1,825 + 418 = 2,243 اجرا؛ ۰ FAIL؛ ۰ ERROR؛ ۷ skip عمدی.
+**جمع کل شناخته‌شده:** ۱۷۸۴ + ۴۱۸ = ۲۲۰۲ اجرا؛ ۰ FAIL؛ ۰ ERROR؛ ۷ skip عمدی.
 
 **اجرا نشده:** ویندوز؛ هیچ ادعای ویندوز وجود ندارد.
 
