@@ -7,11 +7,16 @@ bidi، arabic_reshaper و reportlab نیز جمع‌آوری می‌شوند.
 """
 
 import os
+import sys
 
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 ROOT = os.path.abspath(os.path.join(SPECPATH, ".."))
 SRC = os.path.join(ROOT, "src")
+# collect_submodules همان زمان ارزیابی spec اجرا می‌شود؛ بدون این مسیر، زیرماژول‌ها پیدا نمی‌شوند
+# و بسته بی‌صدا ناقص می‌ماند (نقص شناسایی‌شده: codes.authorities و دیگران در بستهٔ قبلی نبودند).
+if SRC not in sys.path:
+    sys.path.insert(0, SRC)
 
 datas = [(os.path.join(SRC, "structpin", "assets"), "structpin/assets")]
 datas += collect_data_files("bidi")
