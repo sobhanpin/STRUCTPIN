@@ -7,6 +7,7 @@ on:
   push:
     branches:
       - main
+      - "integration/**"
   pull_request:
     branches:
       - main
@@ -89,6 +90,15 @@ jobs:
           $data = Get-Content $report -Raw | ConvertFrom-Json
           if (-not $data.all_ok) { throw "installed self-test failed: $($data | ConvertTo-Json -Depth 4)" }
           Write-Host "installed self-test: all checks OK"
+          # Launch the installed application normally (GUI entry point), not only its self-test:
+          # it must stay running for a few seconds, and then close cleanly.
+          $launched = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 15
+          $launched.Refresh()
+          if ($launched.HasExited) { throw "installed application exited early with code $($launched.ExitCode)" }
+          Write-Host "launch: installed application is running (pid $($launched.Id))"
+          Stop-Process -Id $launched.Id -Force
+          Write-Host "launch: stopped"
           $uninstaller = Join-Path $target "unins000.exe"
           Start-Process -FilePath $uninstaller -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait
           if (Test-Path $exe) { throw "uninstall left the executable behind" }
