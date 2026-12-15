@@ -21,7 +21,7 @@ from structpin.codes.states import VerificationStatus
 from structpin.codes.registry import RegistryError
 from structpin.codes.records import edition_sha256, review_sha256, sha256_text, strict_json
 from structpin.codes.approvals import OverrideRecord, SCOPE_ACTIVATION, SCOPE_OVERRIDE, SCOPE_PIN
-from structpin.engine_identity import SOURCE_TREE, current_engine
+from structpin.engine_identity import BUILD_ATTESTED, SOURCE_TREE, current_engine
 from structpin.units import REGISTRY, SEMANTIC_SCHEMA, SEMANTIC_SCHEMA_VERSION, UnitError
 from structpin.codes.approvals import ROLE_APPROVER
 
@@ -37,7 +37,7 @@ class CodeSnapshot:
     engine_version: str
     computed_at: str             # زمان دیواری؛ جزو هویت snapshot نیست
     overrides: tuple = ()        # تنظیمات مهندسی صریح کاربر (مثلاً ضرایب انتخابی) با نام
-    engine_source: str = ENGINE_CALLER_DECLARED   # "source-tree" (معتبر) | "caller-declared" (قدیمی)
+    engine_source: str = ENGINE_CALLER_DECLARED   # "source-tree" (معتبر) | "build-attested" (بسته) | "caller-declared" (قدیمی)
     engine_source_sha256: str = ""
     date_basis: str = ""         # تاریخ مبنای ارزیابی (ISO)؛ برای snapshot قدیمی خالی است
     pin_windows: tuple = ()      # هر عنصر: سند JSON مرتب‌شدهٔ بازهٔ اثر یک ویرایش pin شده
@@ -113,7 +113,7 @@ class CodeSnapshot:
         if not isinstance(overrides, list) or not all(_is_override_dict(o) for o in overrides):
             bad("overrides باید فهرست overrideهای تایپ‌شده باشد")
         source = data["engine_source"]
-        if source not in (SOURCE_TREE, ENGINE_CALLER_DECLARED):
+        if source not in (SOURCE_TREE, BUILD_ATTESTED, ENGINE_CALLER_DECLARED):
             bad(f"engine_source ناشناخته: {source!r}")
         esha = data["engine_source_sha256"]
         if not isinstance(esha, str) or (esha and not _SHA256_RE.match(esha)):

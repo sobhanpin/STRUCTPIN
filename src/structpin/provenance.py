@@ -33,12 +33,13 @@ from datetime import date
 
 from structpin.codes.project import CodeSnapshot
 from structpin.codes.registry import RegistryError
-from structpin.engine_identity import SOURCE_TREE, EngineIdentityError, current_engine
+from structpin.engine_identity import BUILD_ATTESTED, SOURCE_TREE, EngineIdentityError, current_engine
 from structpin.services.project_io import SnapshotBlockFileError, read_project_document
 
 PROVENANCE_SCHEMA = 1
 STATUS_AUTHORITATIVE = "authoritative"        # snapshot whose engine identity was derived by software
 STATUS_CALLER_DECLARED = "caller_declared"    # snapshot whose engine value was declared by a caller
+STATUS_BUILD_ATTESTED = "build_attested"      # snapshot from a frozen build: build evidence, NOT authoritative
 STATUS_NO_SNAPSHOT = "no_snapshot"            # result not tied to any code snapshot
 STATUS_LEGACY_UNKNOWN = "legacy_unknown"      # loaded from a file that predates provenance
 
@@ -218,6 +219,8 @@ def wrap_result(result, *, result_kind, method, configuration, input_document,
                     or snapshot.engine_source_sha256 != engine.source_sha256):
                 raise ProvenanceError("snapshot با موتور فعلی تولید نشده است؛ ترکیب ممنوع است")
             status = STATUS_AUTHORITATIVE
+        elif snapshot.engine_source == BUILD_ATTESTED:
+            status = STATUS_BUILD_ATTESTED
         else:
             status = STATUS_CALLER_DECLARED
         basis = _resolve_basis(snapshot.date_basis, assessment_date)
@@ -273,7 +276,12 @@ def load_project_with_provenance(path):
         snapshot = CodeSnapshot.from_dict(block)
     except RegistryError as exc:
         raise ProvenanceError(str(exc)) from exc
-    status = STATUS_AUTHORITATIVE if snapshot.engine_source == SOURCE_TREE else STATUS_CALLER_DECLARED
+    if snapshot.engine_source == SOURCE_TREE:
+        status = STATUS_AUTHORITATIVE
+    elif snapshot.engine_source == BUILD_ATTESTED:
+        status = STATUS_BUILD_ATTESTED
+    else:
+        status = STATUS_CALLER_DECLARED
     try:
         engine = current_engine()
         matches = (snapshot.engine_source == SOURCE_TREE

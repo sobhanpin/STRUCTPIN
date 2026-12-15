@@ -101,6 +101,14 @@ def run_selftest(workdir=None, *, with_gui=True):
             raise RuntimeError(f"متن مجوز همراه بسته نیست: {missing}")
         return "LGPL-3.0 and notices present"
 
+    def engine_identity():
+        from structpin.engine_identity import BUILD_ATTESTED, SOURCE_TREE, current_engine
+        expected = BUILD_ATTESTED if getattr(sys, "frozen", False) else SOURCE_TREE
+        identity = current_engine()
+        if identity.source != expected:
+            raise RuntimeError(f"نوع هویت {identity.source!r} با انتظار {expected!r} یکی نیست")
+        return f"{identity.source} {identity.source_sha256[:16]}"
+
     def gui_window():
         if not with_gui:
             return "skipped (--no-gui)"
@@ -122,6 +130,7 @@ def run_selftest(workdir=None, *, with_gui=True):
     _check(results, "pdf_persian", pdf_persian)
     _check(results, "fonts_bundled", fonts_bundled)
     _check(results, "licenses_bundled", licenses_bundled)
+    _check(results, "engine_identity", engine_identity)
     _check(results, "gui_window", gui_window)
     report = {
         "frozen": bool(getattr(sys, "frozen", False)),

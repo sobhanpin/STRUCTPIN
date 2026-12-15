@@ -3,3 +3,4 @@ dist/
 installer/output/
 __pycache__/
 *.pyc
+packaging/generated/

@@ -35,7 +35,7 @@ from structpin.codes.records import edition_sha256, sha256_text, strict_json
 from structpin.codes.registry import CodeRegistry
 from structpin.codes.states import VerificationStatus
 from structpin.design.steel.interfaces import GATE_ACTIVE, CapacityResult, DesignContext, NotVerified
-from structpin.engine_identity import current_engine
+from structpin.engine_identity import SOURCE_TREE, current_engine
 from structpin.quantities import (
     UnitError, canonical_tolerance, canonical_value, compatible, convert, property_def,
 )
@@ -381,6 +381,9 @@ def calculation_provenance(context, registry, policy, *, bounds=(), formula_ids=
         "bounded_values": [b.as_dict() for b in sorted(bounds, key=lambda x: x.name)],
         "formulas": formulas,
     }
+    if engine.source != SOURCE_TREE:
+        # هویت غیرتوسعه باید در payload برچسب بخورد؛ payload توسعه بدون تغییر می‌ماند
+        payload["engine_source"] = engine.source
     text = strict_json(payload)
     return CalculationProvenance(digest=sha256_text(text), payload_json=text)
 

@@ -21,7 +21,7 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 EXE_NAME = "STRUCTPIN.exe" if sys.platform.startswith("win") else "STRUCTPIN"
 REQUIRED_FILES = ("DejaVuSans.ttf", "DejaVuSans-Bold.ttf", "LGPL-3.0.txt", "NOTICE.txt",
-                  "THIRD_PARTY_LICENSES.md", "MANIFEST.json")
+                  "THIRD_PARTY_LICENSES.md", "MANIFEST.json", "engine_manifest.json")
 QT_PLATFORM = ("qwindows.dll",) if sys.platform.startswith("win") else ("libqxcb.so", "libqoffscreen.so")
 FORBIDDEN_DIRS = ("__pycache__", "tests", ".git")
 

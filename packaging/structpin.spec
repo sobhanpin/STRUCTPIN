@@ -19,6 +19,11 @@ if SRC not in sys.path:
     sys.path.insert(0, SRC)
 
 datas = [(os.path.join(SRC, "structpin", "assets"), "structpin/assets")]
+# مانیفست زمان ساخت هویت موتور (D-1). نبودنش بستهٔ بدون هویت می‌سازد؛ پس ساخت متوقف می‌شود.
+ENGINE_MANIFEST = os.path.join(ROOT, "packaging", "generated", "engine_manifest.json")
+if not os.path.isfile(ENGINE_MANIFEST):
+    raise SystemExit("مانیفست هویت موتور پیدا نشد؛ ابتدا packaging/build_engine_manifest.py را اجرا کنید")
+datas.append((ENGINE_MANIFEST, "structpin/assets"))
 datas += collect_data_files("bidi")
 datas += collect_data_files("arabic_reshaper")
 datas += collect_data_files("reportlab")

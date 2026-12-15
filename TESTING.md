@@ -582,3 +582,12 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3 -m unittest discover -s tests -
 - بستهٔ واقعی بازسازی‌شده (خارج از مخزن): ۸۵/۸۵ ماژول در آرشیو؛ `check_package` با خودآزمایی ۷/۷ موفق.
 - کاوشگر D-1 در بستهٔ فریز‌شده: ۵۴/۵۴ منطبق؛ کنترل منفی: ۱ نامنطبق (همان ماژول تغییریافته)، ۵۳ منطبق با مسیر متفاوت.
 - **اجرا نشده:** ویندوز.
+
+
+## هویت build-attested (2026-12-15)
+- `test_engine_build_identity`: **۲۸ OK** (CI-venv).
+- پارتیشن‌های سریع پس از تغییر موتور: a–d ۱۸۴ OK؛ fem ۲۱ OK؛ frame2d ۱۰ OK؛ g–l ۵۷۱ OK (۷ skip عمدی)؛ m–r ۳۰۴ OK؛ s–z ۶۵۶ OK؛ e* ۶۶ OK.
+- Frame3D: تکرار نشد؛ هیچ تست solver به ماژول‌های تغییرکرده وابسته نیست (`test_fem_import_guard` در پارتیشن fem است و OK).
+- **بستهٔ واقعی (Linux)**: ساخت با `packaging/build.py`؛ خودآزمایی فریز‌شده **۸/۸**.
+- **کاوشگر D-1 (Linux)**: ۵۴/۵۴ منطبق.
+- **اجرا نشده:** ویندوز.

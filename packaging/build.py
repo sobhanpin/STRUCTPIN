@@ -38,6 +38,7 @@ def main(argv=None):
     ap.add_argument("--skip-selftest", action="store_true")
     args = ap.parse_args(argv)
     run([sys.executable, HERE / "check_licenses.py"])
+    run([sys.executable, HERE / "build_engine_manifest.py"])
     run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean",
          "--distpath", ROOT / "dist", "--workpath", ROOT / "build", HERE / "structpin.spec"])
     check_cmd = [sys.executable, HERE / "check_package.py", "--dist", ROOT / "dist" / "STRUCTPIN"]

@@ -1,13 +1,8 @@
 """Frozen-build probe (diagnostic, not an identity scheme): recompute canonical digests of the engine code
 objects the frozen loader returns, and compare with the manifest that was made from source at build time."""
-import hashlib, importlib, json, marshal, os, sys, types
+import importlib, json, os, sys
 
-def _canon(code, rel):
-    consts = tuple(_canon(c, rel) if isinstance(c, types.CodeType) else c for c in code.co_consts)
-    return code.replace(co_filename=rel, co_consts=consts)
-
-def digest_of_module(code, rel):
-    return hashlib.sha256(marshal.dumps(_canon(code, rel))).hexdigest()
+from canonical_digest import canonical_code_digest as digest_of_module  # noqa: E402
 
 def main(out_path):
     base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))

@@ -6,7 +6,7 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from canonical_digest import digest_of_module  # noqa: E402
+from canonical_digest import canonical_code_digest as digest_of_module  # noqa: E402
 
 root = pathlib.Path(sys.argv[1]).resolve()
 SRC = root / "src"
