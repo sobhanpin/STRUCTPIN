@@ -5,6 +5,7 @@ import json
 import math
 from pathlib import Path
 
+from structpin.design.steel.gate import SnapshotBlockError, parse_snapshot_block
 from structpin.model.structural_model import ModelError, StructuralModel
 
 SCHEMA_VERSION = 1
@@ -12,6 +13,10 @@ SCHEMA_VERSION = 1
 
 class ProjectFileError(Exception):
     """خطای فایل پروژه."""
+
+
+class SnapshotBlockFileError(ProjectFileError):
+    """بلوک code_snapshot در فایل پروژه نامعتبر است (زیرکلاس؛ مصرف‌کنندهٔ provenance آن را به خطای خودش تبدیل می‌کند)."""
 
 
 def model_to_dict(model):
@@ -210,10 +215,27 @@ def dict_to_model(data):
     return model
 
 
-def save_project(model, path):
-    """ذخیره پروژه با UTF-8."""
+CODE_SNAPSHOT_KEY = "code_snapshot"
+# هش هویتی snapshot که هنگام ذخیره کنار بلوک نوشته می‌شود. فایل‌های قدیمی این کلید را ندارند (legacy، بدون هش).
+CODE_SNAPSHOT_DIGEST_KEY = "code_snapshot_sha256"
+
+
+def save_project(model, path, *, code_snapshot=None):
+    """ذخیره پروژه با UTF-8.
+
+    ``code_snapshot`` اختیاری است: یک دیکشنری (خروجی ``CodeSnapshot.as_dict``) که زیر کلید
+    ``code_snapshot`` ذخیره می‌شود. بدون آن، خروجی دقیقاً همان قبل از S1 است.
+    """
     path = Path(path)
     payload = model_to_dict(model)
+    if code_snapshot is not None:
+        # هیچ بلوک نامعتبری نوشته نمی‌شود: همان پارسری که هنگام بارگذاری اجرا می‌شود، اینجا هم اجرا می‌شود
+        try:
+            snapshot = parse_snapshot_block(code_snapshot)
+        except SnapshotBlockError as exc:
+            raise ProjectFileError(f"{CODE_SNAPSHOT_KEY} نامعتبر و ذخیره نشد: {exc}") from exc
+        payload[CODE_SNAPSHOT_KEY] = code_snapshot
+        payload[CODE_SNAPSHOT_DIGEST_KEY] = snapshot.digest()
 
     try:
         text = json.dumps(
@@ -237,6 +259,15 @@ def save_project(model, path):
 
 def load_project(path):
     """بارگذاری پروژه از فایل JSON."""
+    return read_project_document(path)[0]
+
+
+def read_project_document(path):
+    """بارگذاری پروژه و بلوک اختیاری ``code_snapshot``.
+
+    خروجی: ``(model, block)``. ``block`` دیکشنری خام یا ``None`` (فایل قدیمی) است. ساختار
+    بلوک در این سطح بررسی نمی‌شود؛ بازسازی و اعتبارسنجی کامل در ``structpin.provenance`` است.
+    """
     path = Path(path)
 
     try:
@@ -257,4 +288,20 @@ def load_project(path):
             f"فایل JSON خراب است: {exc}"
         ) from exc
 
-    return dict_to_model(data)
+    block = None
+    if isinstance(data, dict) and CODE_SNAPSHOT_KEY in data:
+        block = data[CODE_SNAPSHOT_KEY]
+        # اعتبارسنجی کانونی: نوع دیکشنری کافی نیست؛ همان پارسری که provenance و گیت استفاده می‌کنند اجرا می‌شود
+        try:
+            snapshot = parse_snapshot_block(block)
+        except SnapshotBlockError as exc:
+            raise SnapshotBlockFileError(f"{CODE_SNAPSHOT_KEY} نامعتبر: {exc}") from exc
+        if CODE_SNAPSHOT_DIGEST_KEY in data:
+            stored = data[CODE_SNAPSHOT_DIGEST_KEY]
+            if not isinstance(stored, str) or snapshot.digest() != stored:
+                raise SnapshotBlockFileError(
+                    f"{CODE_SNAPSHOT_DIGEST_KEY} با محتوای {CODE_SNAPSHOT_KEY} همخوان نیست؛ "
+                    "فایل پس از ذخیره تغییر کرده است")
+    elif CODE_SNAPSHOT_DIGEST_KEY in data:
+        raise ProjectFileError(f"{CODE_SNAPSHOT_DIGEST_KEY} بدون {CODE_SNAPSHOT_KEY} در فایل است")
+    return dict_to_model(data), block

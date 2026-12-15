@@ -1,0 +1,726 @@
+"""پروژهٔ قاب سه‌بعدی: ورودی ساختاری، اعتبارسنجی، تحلیل با موتور Frame3D، ذخیره و گزارش.
+
+قراردادها (قابل حسابرسی):
+- واحد ثابت: N، m، Pa. همهٔ مقادیر ورودی باید در همین واحدها باشند.
+- دستگاه مختصات سراسری: X و Y افقی، Z قائم به بالا، راست‌گرد.
+- هیچ ضریب آیین‌نامه‌ای در این سرویس وجود ندارد. ترکیب بار فقط ضرایب عددی کاربر است.
+  ترکیب آیین‌نامه‌ای (origin="code") نیازمند دروازهٔ رسمی است و اینجا پذیرفته نمی‌شود.
+- مقطع و مصالح ورودی کاربرند و برچسب «ورودی کاربر» می‌گیرند؛ هیچ داده‌ای از کاتالوگ رسمی نیست.
+- نتیجه فقط وقتی «verified» است که fingerprint آن با دیجست فعلی تعریف پروژه برابر باشد. در غیر این صورت
+  «stale» است و شکل تغییریافته نمایش داده نمی‌شود. شکست تحلیل وضعیت «failed» با پیام اصلی دارد؛ نتیجهٔ
+  ساختگی تولید نمی‌شود.
+- رهایی اعضا (member releases) و بار حرارتی در این سرویس پشتیبانی نمی‌شوند؛ تابع ترکیب بار رهایی‌ها را
+  کپی نمی‌کند، بنابراین رهایی وارد پروژه نمی‌شود تا حذف بی‌صدا رخ ندهد.
+- بارهای گسترده و متمرکز عضو از موتور پشتیبانی می‌شوند؛ موقعیت بار متمرکز فاصلهٔ متری از گره i است.
+"""
+
+import copy
+import json
+import math
+import os
+from dataclasses import dataclass
+from types import SimpleNamespace
+
+from structpin.canonical_json import sha256_text, strict_json
+from structpin.fem.linalg import SingularSystemError
+from structpin.fem.frame3d import solve_space_frame
+from structpin.model.space_model import SpaceModel
+from structpin.model.structural_model import ModelError
+from structpin.services.load_combinations_3d import (
+    LoadCase, LoadCombination, build_combination_model,
+)
+
+SCHEMA = "structpin.space_project/1"
+from structpin.unit_names import LENGTH, FORCE, STRESS  # noqa: E402
+UNITS = {"length": LENGTH, "force": FORCE, "stress": STRESS}
+MIN_LENGTH = 1e-9
+DOF_COUNT = 6
+NODAL_FIELDS = ("fx", "fy", "fz", "mx", "my", "mz")
+RESTRAINT_FIELDS = ("ux", "uy", "uz", "rx", "ry", "rz")
+MEMBER_RESULT_LABELS = ("N", "Vy", "Vz", "T", "My", "Mz")
+
+
+class SpaceProjectError(ValueError):
+    """خطای ورودی یا وضعیت پروژه؛ پیام انسانی‌خوان است."""
+
+
+class AnalysisRefused(SpaceProjectError):
+    """تحلیل به‌دلیل خطاهای اعتبارسنجی اجرا نشد. فهرست خطاها در ``issues`` است."""
+
+    def __init__(self, issues):
+        self.issues = tuple(issues)
+        lines = "؛ ".join(f"[{i.code}] {i.message}" for i in self.issues)
+        super().__init__(f"تحلیل اجرا نشد: {lines}")
+
+
+@dataclass(frozen=True)
+class Issue:
+    severity: str    # "error" یا "warning"
+    code: str
+    obj: str
+    message: str
+
+    def as_dict(self):
+        return {"severity": self.severity, "code": self.code, "object": self.obj, "message": self.message}
+
+
+def _name(value, kind):
+    if not isinstance(value, str) or not value.strip() or len(value) > 64:
+        raise SpaceProjectError(f"نام {kind} باید متن غیرخالی تا ۶۴ نویسه باشد")
+    return value
+
+
+def _finite(value, where):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise SpaceProjectError(f"{where} باید عدد متناهی باشد (مقدار: {value!r})")
+    return float(value)
+
+
+def _positive(value, where):
+    v = _finite(value, where)
+    if not v > 0.0:
+        raise SpaceProjectError(f"{where} باید مثبت باشد (مقدار: {v})")
+    return v
+
+
+class SpaceProject:
+    """حالت کامل ورودی یک قاب سه‌بعدی به‌همراه نتیجه‌های ذخیره‌شده."""
+
+    def __init__(self, name="Untitled"):
+        self.name = _name(name, "پروژه")
+        self.grids_x = {}
+        self.grids_y = {}
+        self.levels = {}
+        self.nodes = {}
+        self.members = {}
+        self.materials = {}
+        self.sections = {}
+        self.restraints = {}
+        self.cases = {}
+        self.combinations = {}
+        self.steel_members = {}
+        self.results = {}
+
+    # ---------- شبکه و ترازها ----------
+
+    def add_grid(self, axis, name, coordinate):
+        if axis not in ("x", "y"):
+            raise SpaceProjectError("محور شبکه باید x یا y باشد")
+        store = self.grids_x if axis == "x" else self.grids_y
+        _name(name, "خط شبکه")
+        if name in store:
+            raise SpaceProjectError(f"خط شبکهٔ {axis} با نام {name!r} وجود دارد")
+        store[name] = _finite(coordinate, f"مختصات خط شبکهٔ {name}")
+
+    def add_level(self, name, z):
+        _name(name, "تراز")
+        if name in self.levels:
+            raise SpaceProjectError(f"تراز {name!r} وجود دارد")
+        self.levels[name] = _finite(z, f"ارتفاع تراز {name}")
+
+    # ---------- گره و عضو ----------
+
+    def add_node(self, node_id, x, y, z):
+        _name(node_id, "گره")
+        if node_id in self.nodes:
+            raise SpaceProjectError(f"گره {node_id!r} وجود دارد")
+        self.nodes[node_id] = (_finite(x, "x گره"), _finite(y, "y گره"), _finite(z, "z گره"))
+
+    def add_node_at_grid(self, node_id, grid_x, grid_y, level):
+        if grid_x not in self.grids_x or grid_y not in self.grids_y or level not in self.levels:
+            raise SpaceProjectError("خط شبکه یا تراز ناموجود است")
+        self.add_node(node_id, self.grids_x[grid_x], self.grids_y[grid_y], self.levels[level])
+
+    def move_node(self, node_id, x, y, z):
+        if node_id not in self.nodes:
+            raise SpaceProjectError(f"گره {node_id!r} وجود ندارد")
+        self.nodes[node_id] = (_finite(x, "x گره"), _finite(y, "y گره"), _finite(z, "z گره"))
+
+    def remove_node(self, node_id, *, cascade=False):
+        if node_id not in self.nodes:
+            raise SpaceProjectError(f"گره {node_id!r} وجود ندارد")
+        using = [m for m, d in self.members.items() if node_id in (d["i"], d["j"])]
+        if using and not cascade:
+            raise SpaceProjectError(f"گره {node_id!r} در اعضای {', '.join(sorted(using))} استفاده شده است")
+        for m in using:
+            del self.members[m]
+        for case in self.cases.values():
+            case["nodal"] = [r for r in case["nodal"] if r[0] != node_id]
+            case["udl"] = [r for r in case["udl"] if r[0] not in using]
+            case["points"] = [r for r in case["points"] if r[0] not in using]
+        self.restraints.pop(node_id, None)
+        del self.nodes[node_id]
+
+    def add_member(self, member_id, node_i, node_j, material=None, section=None):
+        _name(member_id, "عضو")
+        if member_id in self.members:
+            raise SpaceProjectError(f"عضو {member_id!r} وجود دارد")
+        for n in (node_i, node_j):
+            if n not in self.nodes:
+                raise SpaceProjectError(f"گره {n!r} برای عضو {member_id!r} وجود ندارد")
+        if node_i == node_j:
+            raise SpaceProjectError(f"عضو {member_id!r} دو انتهای یکسان دارد")
+        if self._length(node_i, node_j) < MIN_LENGTH:
+            raise SpaceProjectError(f"طول عضو {member_id!r} صفر است")
+        for other, d in self.members.items():
+            if {d["i"], d["j"]} == {node_i, node_j}:
+                raise SpaceProjectError(f"عضو {other!r} قبلاً بین دو گرهٔ {node_i} و {node_j} است؛ عضو تکراری مجاز نیست")
+        self.members[member_id] = {"i": node_i, "j": node_j, "material": None, "section": None}
+        self.assign_member(member_id, material=material, section=section)
+
+    def assign_member(self, member_id, *, material=None, section=None):
+        if member_id not in self.members:
+            raise SpaceProjectError(f"عضو {member_id!r} وجود ندارد")
+        if material is not None:
+            if material not in self.materials:
+                raise SpaceProjectError(f"مصالح {material!r} تعریف نشده است")
+            self.members[member_id]["material"] = material
+        if section is not None:
+            if section not in self.sections:
+                raise SpaceProjectError(f"مقطع {section!r} تعریف نشده است")
+            self.members[member_id]["section"] = section
+
+    def remove_member(self, member_id, *, cascade=False):
+        if member_id not in self.members:
+            raise SpaceProjectError(f"عضو {member_id!r} وجود ندارد")
+        if member_id in self.steel_members and not cascade:
+            raise SpaceProjectError(f"عضو {member_id!r} رکورد فولاد دارد؛ ابتدا رکورد را حذف کنید یا حذف آبشاری را بپذیرید")
+        self.steel_members.pop(member_id, None)
+        used = [c for c, data in self.cases.items()
+                if any(r[0] == member_id for r in data["udl"] + data["points"])]
+        if used and not cascade:
+            raise SpaceProjectError(f"عضو {member_id!r} در الگوهای بار {', '.join(sorted(used))} استفاده شده است")
+        for c in used:
+            self.cases[c]["udl"] = [r for r in self.cases[c]["udl"] if r[0] != member_id]
+            self.cases[c]["points"] = [r for r in self.cases[c]["points"] if r[0] != member_id]
+        del self.members[member_id]
+
+    def _length(self, node_i, node_j):
+        a, b = self.nodes[node_i], self.nodes[node_j]
+        return math.sqrt(sum((b[k] - a[k]) ** 2 for k in range(3)))
+
+    def member_length(self, member_id):
+        d = self.members[member_id]
+        return self._length(d["i"], d["j"])
+
+    # ---------- مصالح، مقطع، قید ----------
+
+    def add_material(self, name, E, nu, alpha=0.0, rho=0.0):
+        _name(name, "مصالح")
+        if name in self.materials:
+            raise SpaceProjectError(f"مصالح {name!r} وجود دارد")
+        E = _positive(E, "مدول الاستیسیته E")
+        nu = _finite(nu, "ضریب پواسون")
+        if not -1.0 < nu < 0.5:
+            raise SpaceProjectError("ضریب پواسون باید در بازهٔ (-1, 0.5) باشد")
+        alpha = _finite(alpha, "ضریب انبساط حرارتی")
+        rho = _finite(rho, "چگالی")
+        if rho < 0.0:
+            raise SpaceProjectError("چگالی نمی‌تواند منفی باشد")
+        self.materials[name] = {"E": E, "nu": nu, "alpha": alpha, "rho": rho}
+
+    def add_section(self, name, A, Iy, Iz, J):
+        _name(name, "مقطع")
+        if name in self.sections:
+            raise SpaceProjectError(f"مقطع {name!r} وجود دارد")
+        self.sections[name] = {"A": _positive(A, "سطح مقطع A"), "Iy": _positive(Iy, "لنگر اینرسی Iy"),
+                               "Iz": _positive(Iz, "لنگر اینرسی Iz"), "J": _positive(J, "ثابت پیچشی J")}
+
+    def set_restraint(self, node_id, **flags):
+        if node_id not in self.nodes:
+            raise SpaceProjectError(f"گره {node_id!r} وجود ندارد")
+        unknown = set(flags) - set(RESTRAINT_FIELDS)
+        if unknown:
+            raise SpaceProjectError(f"قید ناشناخته: {sorted(unknown)}")
+        values = tuple(bool(flags.get(f, False)) for f in RESTRAINT_FIELDS)
+        if any(values):
+            self.restraints[node_id] = values
+        else:
+            self.restraints.pop(node_id, None)
+
+    # ---------- بار و ترکیب ----------
+
+    def add_load_case(self, name):
+        _name(name, "الگوی بار")
+        if name in self.cases or name in self.combinations:
+            raise SpaceProjectError(f"نام {name!r} قبلاً استفاده شده است")
+        self.cases[name] = {"nodal": [], "udl": [], "points": []}
+
+    def remove_load_case(self, name):
+        if name not in self.cases:
+            raise SpaceProjectError(f"الگوی بار {name!r} وجود ندارد")
+        used = [c for c, factors in self.combinations.items() if any(f[0] == name for f in factors)]
+        if used:
+            raise SpaceProjectError(f"الگوی {name!r} در ترکیب‌های {', '.join(sorted(used))} استفاده شده است")
+        del self.cases[name]
+
+    def _case(self, name):
+        if name not in self.cases:
+            raise SpaceProjectError(f"الگوی بار {name!r} وجود ندارد")
+        return self.cases[name]
+
+    def add_nodal_load(self, case, node_id, **components):
+        data = self._case(case)
+        if node_id not in self.nodes:
+            raise SpaceProjectError(f"گره {node_id!r} وجود ندارد")
+        unknown = set(components) - set(NODAL_FIELDS)
+        if unknown:
+            raise SpaceProjectError(f"مؤلفهٔ بار گرهی ناشناخته: {sorted(unknown)}")
+        row = [node_id] + [_finite(components.get(f, 0.0), f"{f} گره {node_id}") for f in NODAL_FIELDS]
+        data["nodal"].append(row)
+
+    def add_member_udl(self, case, member_id, qx=0.0, qy=0.0, qz=0.0):
+        data = self._case(case)
+        if member_id not in self.members:
+            raise SpaceProjectError(f"عضو {member_id!r} وجود ندارد")
+        data["udl"].append([member_id, _finite(qx, "qx"), _finite(qy, "qy"), _finite(qz, "qz")])
+
+    def add_member_point(self, case, member_id, a, px=0.0, py=0.0, pz=0.0):
+        data = self._case(case)
+        if member_id not in self.members:
+            raise SpaceProjectError(f"عضو {member_id!r} وجود ندارد")
+        L = self.member_length(member_id)
+        pos = _finite(a, "موقعیت بار متمرکز")
+        if not 0.0 < pos < L:
+            raise SpaceProjectError(f"موقعیت بار متمرکز باید بین ۰ و طول عضو ({L:g} m) باشد")
+        data["points"].append([member_id, pos, _finite(px, "px"), _finite(py, "py"), _finite(pz, "pz")])
+
+    def add_combination(self, name, factors):
+        """factors: نگاشت الگوی بار به ضریب عددی کاربر."""
+        _name(name, "ترکیب بار")
+        if name in self.cases or name in self.combinations:
+            raise SpaceProjectError(f"نام {name!r} قبلاً استفاده شده است")
+        if not factors:
+            raise SpaceProjectError(f"ترکیب {name!r} خالی است")
+        rows = []
+        for case_name in sorted(factors):
+            if case_name not in self.cases:
+                raise SpaceProjectError(f"ترکیب {name!r} به الگوی ناموجود {case_name!r} ارجاع می‌دهد")
+            factor = factors[case_name]
+            if isinstance(factor, bool) or not isinstance(factor, (int, float)):
+                raise SpaceProjectError("ضریب ترکیب باید عدد باشد؛ ضرایب آیین‌نامه‌ای در این سرویس پذیرفته نمی‌شوند")
+            rows.append([case_name, _finite(factor, f"ضریب {case_name}")])
+        self.combinations[name] = rows
+
+    # ---------- اعتبارسنجی ----------
+
+    def validate(self):
+        issues = []
+
+        def err(code, obj, msg):
+            issues.append(Issue("error", code, obj, msg))
+
+        def warn(code, obj, msg):
+            issues.append(Issue("warning", code, obj, msg))
+
+        if not self.nodes:
+            err("no_nodes", "-", "مدل گره ندارد")
+        if not self.members:
+            err("no_members", "-", "مدل عضو ندارد")
+        seen_pairs = {}
+        for mid, d in self.members.items():
+            pair = frozenset((d["i"], d["j"]))
+            if pair in seen_pairs:
+                err("duplicate_member", mid,
+                    f"عضو {mid} با {seen_pairs[pair]} بین دو گرهٔ یکسان است؛ یکی را حذف کنید")
+            else:
+                seen_pairs[pair] = mid
+        for mid, d in self.members.items():
+            if d["material"] is None:
+                err("member_no_material", mid, f"عضو {mid} مصالح ندارد")
+            if d["section"] is None:
+                err("member_no_section", mid, f"عضو {mid} مقطع ندارد")
+            if self._length(d["i"], d["j"]) < MIN_LENGTH:
+                err("zero_length", mid, f"طول عضو {mid} صفر است")
+        used_nodes = set()
+        for d in self.members.values():
+            used_nodes.update((d["i"], d["j"]))
+        for nid in self.nodes:
+            if nid not in used_nodes and nid not in self.restraints:
+                warn("isolated_node", nid, f"گره {nid} به هیچ عضوی متصل نیست")
+        if self.nodes and not self.restraints:
+            err("no_supports", "-", "هیچ تکیه‌گاهی تعریف نشده است؛ سازه ناپایدار است")
+        for cname, data in self.cases.items():
+            if not (data["nodal"] or data["udl"] or data["points"]):
+                warn("empty_case", cname, f"الگوی بار {cname} بدون بار است")
+            for row in data["nodal"]:
+                if row[0] not in self.nodes:
+                    err("load_bad_node", cname, f"بار گرهی در {cname} به گره ناموجود {row[0]} ارجاع دارد")
+            for row in data["udl"] + data["points"]:
+                if row[0] not in self.members:
+                    err("load_bad_member", cname, f"بار عضوی در {cname} به عضو ناموجود {row[0]} ارجاع دارد")
+        # رکورد فولاد داده طراحی است؛ ناهمخوانی آن تحلیل سازه را متوقف نمی‌کند.
+        # در فهرست اعتبارسنجی تحلیل به‌صورت هشدار می‌آید؛ گیت طراحی آن را خطا می‌بیند (steel_member_issues).
+        issues.extend(Issue("warning", i.code, i.obj, i.message) for i in self.steel_member_issues())
+        clash = set(self.cases) & set(self.combinations)
+        for n in sorted(clash):
+            err("name_clash", n, f"نام {n!r} هم الگوی بار و هم ترکیب است")
+        return issues
+
+    # ---------- مدل و تحلیل ----------
+
+    def digest(self):
+        """دیجست کامل تعریف (شامل رکوردهای فولادی): یکپارچگی فایل."""
+        return sha256_text(strict_json(self._definition()))
+
+    def analysis_digest(self):
+        """دیجست ورودی‌های تحلیل (بدون رکوردهای طراحی): fingerprint نتیجه‌ها.
+
+        رکورد فولاد داده طراحی است و بر تحلیل اثر ندارد؛ ذخیرهٔ آن نباید نتیجه‌ها را قدیمی کند.
+        برای پرونده‌های بدون رکورد، این دیجست با digest() برابر است (سازگاری با پرونده‌های قدیمی).
+        """
+        return sha256_text(strict_json(self._core_definition()))
+
+    def _base_model(self):
+        m = SpaceModel(self.name)
+        for name, mat in self.materials.items():
+            m.add_material(name, mat["E"], mat["nu"], mat["alpha"], mat["rho"])
+        for name, sec in self.sections.items():
+            m.add_section(name, sec["A"], sec["Iy"], sec["Iz"], sec["J"])
+        for nid, (x, y, z) in self.nodes.items():
+            m.add_node(nid, x, y, z)
+        for mid, d in self.members.items():
+            m.add_member(mid, d["i"], d["j"], d["material"], d["section"])
+        for nid, flags in self.restraints.items():
+            m.add_restraint(nid, **dict(zip(RESTRAINT_FIELDS, flags)))
+        return m
+
+    def _case_objects(self):
+        out = []
+        for name, data in self.cases.items():
+            out.append(LoadCase(name=name,
+                                nodal=tuple(tuple(r) for r in data["nodal"]),
+                                udl=tuple(tuple(r) for r in data["udl"]),
+                                points=tuple(tuple(r) for r in data["points"])))
+        return out
+
+    def _target(self, name):
+        if name in self.cases:
+            return "case", LoadCombination(name=name, factors=((name, 1.0),), origin="user")
+        if name in self.combinations:
+            factors = tuple((c, f) for c, f in self.combinations[name])
+            return "combination", LoadCombination(name=name, factors=factors, origin="user")
+        raise SpaceProjectError(f"الگو یا ترکیب {name!r} وجود ندارد")
+
+    def targets(self):
+        return tuple(self.cases) + tuple(self.combinations)
+
+    def analyze(self, names=None):
+        """تحلیل الگوها و ترکیب‌ها. خطای اعتبارسنجی تحلیل را متوقف می‌کند."""
+        errors = [i for i in self.validate() if i.severity == "error"]
+        if errors:
+            raise AnalysisRefused(errors)
+        names = tuple(names) if names is not None else self.targets()
+        digest = self.analysis_digest()
+        base = self._base_model()
+        cases = self._case_objects()
+        for name in names:
+            kind, combo = self._target(name)
+            try:
+                model = build_combination_model(base, cases, combo)
+                res = solve_space_frame(model)
+            except (ModelError, SingularSystemError) as exc:
+                self.results[name] = {"fingerprint": digest, "kind": kind, "failed": str(exc)}
+                continue
+            self.results[name] = {
+                "fingerprint": digest,
+                "kind": kind,
+                "displacements": {n: tuple(v) for n, v in res.displacements.items()},
+                "reactions": {n: tuple(v) for n, v in res.reactions.items()},
+                "member_end_actions": {m: (tuple(a[0]), tuple(a[1])) for m, a in res.member_end_actions.items()},
+                "warnings": tuple(res.warnings),
+            }
+        return {n: self.result_status(n) for n in names}
+
+    def result_status(self, name):
+        """verified، stale، failed، یا missing. تنها verified برای نمایش یا گزارش معتبر است."""
+        if name not in self.results:
+            return "missing"
+        entry = self.results[name]
+        if entry["fingerprint"] != self.analysis_digest():
+            return "stale"
+        return "failed" if "failed" in entry else "verified"
+
+    def verified_result(self, name):
+        status = self.result_status(name)
+        if status != "verified":
+            raise SpaceProjectError(f"نتیجهٔ {name!r} معتبر نیست (وضعیت: {status})")
+        return copy.deepcopy(self.results[name])
+
+    def deformed_coordinates(self, name, scale):
+        """مختصات تغییرشکل‌یافته برای نمایش؛ فقط از نتیجهٔ verified و با مقیاس متناهی."""
+        if not _finite(scale, "مقیاس نمایش") > 0.0:
+            raise SpaceProjectError("مقیاس نمایش باید مثبت باشد")
+        result = self.verified_result(name)
+        out = {}
+        for nid, (x, y, z) in self.nodes.items():
+            u = result["displacements"].get(nid, (0.0,) * DOF_COUNT)
+            out[nid] = (x + scale * u[0], y + scale * u[1], z + scale * u[2])
+        return out
+
+    # ---------- رکورد عضو فولادی ----------
+
+    STEEL_REFERENCE = "default_Z"
+
+    def set_steel_member(self, member_id, *, section, material, effective_length_y, effective_length_z,
+                         lateral_brace_y=False, lateral_brace_z=False, end_torsion_restraint=False,
+                         reference=STEEL_REFERENCE):
+        """ثبت یا جایگزینی رکورد فولادی عضو. طول‌ها طول مؤثر کاربر (m) هستند؛ هیچ ضریب K ساخته نمی‌شود."""
+        if member_id not in self.members:
+            raise SpaceProjectError(f"عضو {member_id!r} وجود ندارد")
+        if section not in self.sections:
+            raise SpaceProjectError(f"مقطع {section!r} در پروژه تعریف نشده است")
+        if material not in self.materials:
+            raise SpaceProjectError(f"مصالح {material!r} در پروژه تعریف نشده است")
+        if reference != self.STEEL_REFERENCE:
+            raise SpaceProjectError("محور مرجع پشتیبانی‌شده فقط default_Z است")
+        ly = _positive(effective_length_y, "طول مؤثر حول محور y")
+        lz = _positive(effective_length_z, "طول مؤثر حول محور z")
+        self.steel_members[member_id] = {
+            "section": section,
+            "material": material,
+            "reference": reference,
+            "effective_length_y": ly,
+            "effective_length_z": lz,
+            "lateral_brace_y": bool(lateral_brace_y),
+            "lateral_brace_z": bool(lateral_brace_z),
+            "end_torsion_restraint": bool(end_torsion_restraint),
+        }
+
+    def remove_steel_member(self, member_id):
+        if member_id not in self.steel_members:
+            raise SpaceProjectError(f"رکوردی برای عضو {member_id!r} وجود ندارد")
+        del self.steel_members[member_id]
+
+    def steel_member_issues(self):
+        """ناهمخوانی‌ها و ارجاعات نامعتبر رکوردهای فولادی. خطا = ناهمخوانی یا ارجاع شکسته؛ هشدار = داده غیررسمی."""
+        issues = []
+        for mid, rec in sorted(self.steel_members.items()):
+            if mid not in self.members:
+                issues.append(Issue("error", "steel_stale", mid, f"رکورد فولاد {mid} به عضو ناموجود ارجاع دارد"))
+                continue
+            member = self.members[mid]
+            if rec["section"] not in self.sections:
+                issues.append(Issue("error", "steel_bad_section", mid, f"مقطع {rec['section']} در پروژه نیست"))
+            if rec["material"] not in self.materials:
+                issues.append(Issue("error", "steel_bad_material", mid, f"مصالح {rec['material']} در پروژه نیست"))
+            if member["section"] != rec["section"]:
+                issues.append(Issue("error", "steel_section_conflict", mid,
+                                    f"مقطع رکورد ({rec['section']}) با مقطع عضو ({member['section']}) یکی نیست"))
+            if member["material"] != rec["material"]:
+                issues.append(Issue("error", "steel_material_conflict", mid,
+                                    f"مصالح رکورد ({rec['material']}) با مصالح عضو ({member['material']}) یکی نیست"))
+            if rec["section"] in self.sections:
+                issues.append(Issue("warning", "steel_unverified_section", mid,
+                                    f"مقطع {rec['section']} داده ورودی کاربر است و منبع رسمی ندارد"))
+            if rec["material"] in self.materials:
+                issues.append(Issue("warning", "steel_unverified_material", mid,
+                                    f"مصالح {rec['material']} داده ورودی کاربر است و منبع رسمی ندارد"))
+        return issues
+
+    # ---------- نمودار نیروهای داخلی ----------
+
+    def analysis_model(self, name):
+        """مدل تحلیل همان الگو یا ترکیب. فقط برای نتیجهٔ verified؛ برای بقیه خطا."""
+        if self.result_status(name) != "verified":
+            raise SpaceProjectError(f"مدل تحلیل {name!r} برای نمودار معتبر نیست (وضعیت: {self.result_status(name)})")
+        _kind, combo = self._target(name)
+        return build_combination_model(self._base_model(), self._case_objects(), combo)
+
+    def member_diagram(self, name, member_id, n_points=16):
+        """ایستگاه‌های نیروی داخلی یک عضو از نتیجهٔ verified و بارهای واقعی همان مدل."""
+        from structpin.fem.internal_forces_3d import member_forces_at
+        from structpin.services.member_diagrams import UNITS, PLANE_INFO, governing, plane_series, station_plan
+
+        model = self.analysis_model(name)
+        if member_id not in model.members:
+            raise SpaceProjectError(f"عضو {member_id!r} در مدل نیست")
+        if model.member_release_totals().get(member_id):
+            raise SpaceProjectError(f"نمودار برای عضو {member_id} با رهایی انتها پشتیبانی نمی‌شود")
+        result = self.verified_result(name)
+        length = model.member_length(member_id)
+        points = [row[0] for row in model.member_point_totals().get(member_id, [])]
+        plan = station_plan(length, n_points, points)
+        end_view = SimpleNamespace(member_end_actions=result["member_end_actions"])
+        stations = member_forces_at(model, end_view, member_id, plan)
+        series = {pl: plane_series(stations, pl) for pl in PLANE_INFO}
+        return {
+            "result": name,
+            "member": member_id,
+            "length": length,
+            "units": dict(UNITS),
+            "stations": stations,
+            "planes": {pl: {"series": series[pl], "governing": governing(series[pl]),
+                            "label": PLANE_INFO[pl]["label"]} for pl in PLANE_INFO},
+            "point_load_positions": sorted(set(points)),
+            "loads_in_member": {
+                "udl": [r for r in self.cases.get(name, {}).get("udl", []) if r[0] == member_id],
+            },
+        }
+
+    # ---------- تعریف، سریال‌سازی ----------
+
+    def _definition(self):
+        definition = self._core_definition()
+        if self.steel_members:
+            definition["steel_members"] = {m: dict(sorted(r.items())) for m, r in sorted(self.steel_members.items())}
+        return definition
+
+    def _core_definition(self):
+        return {
+            "name": self.name,
+            "units": dict(UNITS),
+            "grids_x": dict(sorted(self.grids_x.items())),
+            "grids_y": dict(sorted(self.grids_y.items())),
+            "levels": dict(sorted(self.levels.items())),
+            "nodes": {n: list(v) for n, v in sorted(self.nodes.items())},
+            "members": {m: dict(sorted(d.items())) for m, d in sorted(self.members.items())},
+            "materials": {k: dict(sorted(v.items())) for k, v in sorted(self.materials.items())},
+            "sections": {k: dict(sorted(v.items())) for k, v in sorted(self.sections.items())},
+            "restraints": {n: [bool(b) for b in f] for n, f in sorted(self.restraints.items())},
+            "cases": {c: {"nodal": d["nodal"], "udl": d["udl"], "points": d["points"]}
+                      for c, d in sorted(self.cases.items())},
+            "combinations": {c: [list(f) for f in fs] for c, fs in sorted(self.combinations.items())},
+        }
+
+    def to_dict(self):
+        definition = self._definition()
+        digest = sha256_text(strict_json(definition))
+        results = {}
+        for name, entry in sorted(self.results.items()):
+            if "failed" in entry:
+                results[name] = {"fingerprint": entry["fingerprint"], "kind": entry["kind"],
+                                 "failed": entry["failed"]}
+            else:
+                results[name] = {
+                    "fingerprint": entry["fingerprint"],
+                    "kind": entry["kind"],
+                    "displacements": [[n] + list(v) for n, v in sorted(entry["displacements"].items())],
+                    "reactions": [[n] + list(v) for n, v in sorted(entry["reactions"].items())],
+                    "member_end_actions": [[m, list(a[0]), list(a[1])]
+                                           for m, a in sorted(entry["member_end_actions"].items())],
+                    "warnings": list(entry["warnings"]),
+                }
+        return {"schema": SCHEMA, "definition": definition, "digest": digest, "results": results}
+
+    @classmethod
+    def from_dict(cls, data):
+        if not isinstance(data, dict) or data.get("schema") != SCHEMA:
+            raise SpaceProjectError("نسخهٔ فایل پروژهٔ سه‌بعدی پشتیبانی نمی‌شود")
+        definition = data.get("definition")
+        if not isinstance(definition, dict):
+            raise SpaceProjectError("بخش تعریف پروژه ناقص است")
+        if definition.get("units", UNITS) != UNITS:
+            raise SpaceProjectError(f"واحدهای پرونده {definition.get('units')} با واحدهای برنامه {UNITS} یکی نیست؛ تبدیل واحد پشتیبانی نمی‌شود")
+        if sha256_text(strict_json(definition)) != data.get("digest"):
+            raise SpaceProjectError("دیجست تعریف پروژه با محتوای فایل همخوان نیست (فایل دستکاری یا خراب است)")
+        project = cls(definition["name"])
+        for axis, store in (("x", definition["grids_x"]), ("y", definition["grids_y"])):
+            for name, value in store.items():
+                project.add_grid(axis, name, value)
+        for name, value in definition["levels"].items():
+            project.add_level(name, value)
+        for name, mat in definition["materials"].items():
+            project.add_material(name, mat["E"], mat["nu"], mat["alpha"], mat["rho"])
+        for name, sec in definition["sections"].items():
+            project.add_section(name, sec["A"], sec["Iy"], sec["Iz"], sec["J"])
+        for nid, xyz in definition["nodes"].items():
+            project.add_node(nid, *xyz)
+        for mid, d in definition["members"].items():
+            project.add_member(mid, d["i"], d["j"], d["material"], d["section"])
+        for nid, flags in definition["restraints"].items():
+            project.set_restraint(nid, **dict(zip(RESTRAINT_FIELDS, flags)))
+        for cname in definition["cases"]:
+            project.add_load_case(cname)
+        for cname, data_case in definition["cases"].items():
+            for row in data_case["nodal"]:
+                project.add_nodal_load(cname, row[0], **dict(zip(NODAL_FIELDS, row[1:])))
+            for row in data_case["udl"]:
+                project.add_member_udl(cname, row[0], *row[1:])
+            for row in data_case["points"]:
+                project.add_member_point(cname, row[0], row[1], *row[2:])
+        for cname, factors in definition["combinations"].items():
+            project.add_combination(cname, {c: f for c, f in factors})
+        for mid, rec in definition.get("steel_members", {}).items():
+            project.set_steel_member(mid, section=rec["section"], material=rec["material"],
+                                     effective_length_y=rec["effective_length_y"],
+                                     effective_length_z=rec["effective_length_z"],
+                                     lateral_brace_y=rec["lateral_brace_y"],
+                                     lateral_brace_z=rec["lateral_brace_z"],
+                                     end_torsion_restraint=rec["end_torsion_restraint"],
+                                     reference=rec["reference"])
+        if project.digest() != data["digest"]:
+            raise SpaceProjectError("بازسازی تعریف پروژه با دیجست ذخیره‌شده همخوان نیست")
+        for name, entry in data.get("results", {}).items():
+            project.results[name] = _result_from_dict(entry)
+        return project
+
+
+def _result_from_dict(entry):
+    if "failed" in entry:
+        return {"fingerprint": entry["fingerprint"], "kind": entry["kind"], "failed": entry["failed"]}
+    return {
+        "fingerprint": entry["fingerprint"],
+        "kind": entry["kind"],
+        "displacements": {row[0]: tuple(row[1:]) for row in entry["displacements"]},
+        "reactions": {row[0]: tuple(row[1:]) for row in entry["reactions"]},
+        "member_end_actions": {row[0]: (tuple(row[1]), tuple(row[2])) for row in entry["member_end_actions"]},
+        "warnings": tuple(entry["warnings"]),
+    }
+
+
+def save_space_project(project, path):
+    """ذخیرهٔ اتمیک: ابتدا فایل موقت نوشته و سپس جایگزین می‌شود."""
+    data = project.to_dict()
+    text = json.dumps(data, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False)
+    tmp = f"{path}.tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    os.replace(tmp, path)
+
+
+def load_space_project(path):
+    with open(path, "r", encoding="utf-8") as fh:
+        data = json.loads(fh.read())
+    return SpaceProject.from_dict(data)
+
+
+def report_text(project):
+    """گزارش Markdown: فقط نتیجه‌های verified نمایش داده می‌شوند؛ stale و failed صریحاً اعلام می‌شوند."""
+    lines = [f"# گزارش تحلیل قاب سه‌بعدی: {project.name}", ""]
+    lines.append(f"- دیجست تعریف: `{project.digest()}`")
+    lines.append(f"- واحدها: نیرو {UNITS['force']}، طول {UNITS['length']}، تنش {UNITS['stress']}")
+    lines.append(f"- گره‌ها: {len(project.nodes)}؛ اعضا: {len(project.members)}؛ تکیه‌گاه‌ها: {len(project.restraints)}")
+    lines.append("- ضوابط آیین‌نامه‌ای: هیچ کنترل آیین‌نامه‌ای در این گزارش انجام نشده است (NOT_VERIFIABLE).")
+    lines.append("- مقطع و مصالح: ورودی کاربر؛ داده‌های رسمی کاتالوگ به کار نرفته‌اند.")
+    issues = project.validate()
+    lines.append(f"- اعتبارسنجی: {sum(i.severity == 'error' for i in issues)} خطا، "
+                 f"{sum(i.severity == 'warning' for i in issues)} هشدار")
+    lines.append("")
+    lines.append("## وضعیت نتایج")
+    for name in project.targets():
+        lines.append(f"- {name}: {project.result_status(name)}")
+    for name in project.targets():
+        status = project.result_status(name)
+        lines.append("")
+        lines.append(f"## {name}")
+        if status != "verified":
+            lines.append(f"نتیجهٔ معتبر موجود نیست (وضعیت: {status}).")
+            if status == "failed":
+                lines.append(f"علت: {project.results[name]['failed']}")
+            continue
+        result = project.verified_result(name)
+        lines.append("### واکنش‌ها")
+        lines.append("| گره | Fx | Fy | Fz | Mx | My | Mz |")
+        lines.append("|---|---|---|---|---|---|---|")
+        for nid, v in sorted(result["reactions"].items()):
+            lines.append(f"| {nid} | " + " | ".join(f"{c:.6g}" for c in v) + " |")
+        lines.append("### تغییرمکان گره‌ها")
+        lines.append("| گره | ux | uy | uz | rx | ry | rz |")
+        lines.append("|---|---|---|---|---|---|---|")
+        for nid, v in sorted(result["displacements"].items()):
+            lines.append(f"| {nid} | " + " | ".join(f"{c:.6g}" for c in v) + " |")
+        if result["warnings"]:
+            lines.append("### هشدارهای موتور")
+            lines.extend(f"- {w}" for w in result["warnings"])
+    return "\n".join(lines) + "\n"

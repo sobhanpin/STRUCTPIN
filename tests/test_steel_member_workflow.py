@@ -1,0 +1,271 @@
+"""گردش کار عضو فولادی: رکورد، تقاضا-ظرفیت، و اعتبارسنجی. تقاضا تحلیلی؛ ظرفیت رسمی وجود ندارد."""
+
+import json
+import unittest
+
+from structpin.services.space_project import SpaceProject, SpaceProjectError
+from structpin.services.steel_design import (
+    FAIL, LIMIT_STATES, NOT_VERIFIABLE, PASS, design_member, evaluate_check,
+)
+
+L = 3.0
+P = 1000.0
+
+
+def cantilever(tip=-P):
+    p = SpaceProject("steel")
+    p.add_material("S", E=200e9, nu=0.3)
+    p.add_section("S1", A=0.01, Iy=1e-4, Iz=1e-4, J=2e-4)
+    p.add_node("A", 0, 0, 0)
+    p.add_node("B", L, 0, 0)
+    p.add_member("M1", "A", "B", material="S", section="S1")
+    p.set_restraint("A", ux=True, uy=True, uz=True, rx=True, ry=True, rz=True)
+    p.add_load_case("LC")
+    p.add_nodal_load("LC", "B", fz=tip)
+    return p
+
+
+def record(p, mid="M1", **kw):
+    args = dict(section="S1", material="S", effective_length_y=L, effective_length_z=L)
+    args.update(kw)
+    p.set_steel_member(mid, **args)
+
+
+class RecordValidationTest(unittest.TestCase):
+
+    def test_valid_record_has_no_errors_only_unverified_warnings(self):
+        p = cantilever()
+        record(p)
+        errors = [i for i in p.validate() if i.severity == "error"]
+        self.assertEqual(errors, [])
+        codes = {i.code for i in p.validate() if i.severity == "warning"}
+        self.assertIn("steel_unverified_section", codes)
+        self.assertIn("steel_unverified_material", codes)
+
+    def test_unknown_section_or_material_is_refused_on_entry(self):
+        p = cantilever()
+        with self.assertRaises(SpaceProjectError):
+            record(p, section="MISSING")
+        with self.assertRaises(SpaceProjectError):
+            record(p, material="MISSING")
+
+    def test_nonpositive_effective_length_is_refused(self):
+        p = cantilever()
+        for bad in (0.0, -1.0, float("nan")):
+            with self.assertRaises(ValueError):
+                record(p, effective_length_y=bad)
+
+    def test_unsupported_reference_vector_is_refused(self):
+        p = cantilever()
+        with self.assertRaises(SpaceProjectError):
+            record(p, reference="custom")
+
+    def test_record_for_unknown_member_is_refused(self):
+        p = cantilever()
+        with self.assertRaises(SpaceProjectError):
+            record(p, mid="M9")
+
+    def test_section_conflict_is_detected_after_member_is_reassigned(self):
+        p = cantilever()
+        p.add_section("S2", A=0.02, Iy=2e-4, Iz=2e-4, J=3e-4)
+        record(p)
+        p.assign_member("M1", section="S2")
+        design_errors = [i.code for i in p.steel_member_issues() if i.severity == "error"]
+        self.assertIn("steel_section_conflict", design_errors)
+        analysis = [(i.severity, i.code) for i in p.validate() if i.code == "steel_section_conflict"]
+        self.assertEqual(analysis, [("warning", "steel_section_conflict")])
+
+    def test_removing_member_with_record_is_refused_unless_cascade(self):
+        p = cantilever()
+        record(p)
+        with self.assertRaises(SpaceProjectError):
+            p.remove_member("M1")
+        self.assertIn("M1", p.members)
+        p.remove_member("M1", cascade=True)
+        self.assertNotIn("M1", p.steel_members)
+
+
+class RecordPersistenceTest(unittest.TestCase):
+
+    def test_record_survives_round_trip_with_identical_digest(self):
+        p = cantilever()
+        record(p, lateral_brace_z=True, effective_length_y=2.5)
+        q = SpaceProject.from_dict(json.loads(json.dumps(p.to_dict())))
+        self.assertEqual(q.steel_members["M1"]["effective_length_y"], 2.5)
+        self.assertTrue(q.steel_members["M1"]["lateral_brace_z"])
+        self.assertEqual(q.digest(), p.digest())
+
+    def test_project_without_records_has_no_steel_key_so_old_digests_are_unchanged(self):
+        p = cantilever()
+        self.assertNotIn("steel_members", p._definition())
+        self.assertNotIn("steel_members", p.to_dict()["definition"])
+
+    def test_old_file_without_steel_key_loads_unchanged(self):
+        p = cantilever()
+        data = p.to_dict()
+        data["definition"].pop("steel_members", None)
+        q = SpaceProject.from_dict(data)
+        self.assertEqual(q.steel_members, {})
+
+    def test_tampered_record_is_refused_on_open(self):
+        p = cantilever()
+        record(p)
+        data = p.to_dict()
+        data["definition"]["steel_members"]["M1"]["effective_length_y"] = 9.0
+        with self.assertRaises(SpaceProjectError):
+            SpaceProject.from_dict(data)
+
+
+class AnalyticDemandTest(unittest.TestCase):
+
+    def test_cantilever_tip_load_demands_match_statics(self):
+        p = cantilever()
+        record(p)
+        p.analyze()
+        rep = design_member(p, "M1")
+        self.assertTrue(rep.complete)
+        self.assertAlmostEqual(rep.demand["shear_xz"][0], P, delta=1e-6)
+        self.assertAlmostEqual(rep.demand["moment_xz"][0], P * L, delta=1e-6)
+        self.assertAlmostEqual(rep.demand["tension"][0], 0.0, delta=1e-6)
+        self.assertEqual(rep.demand["moment_xz"][1], "LC")
+
+    def test_compression_case_produces_compression_demand_not_tension(self):
+        p = SpaceProject("axial")
+        p.add_material("S", E=200e9, nu=0.3)
+        p.add_section("S1", A=0.01, Iy=1e-4, Iz=1e-4, J=2e-4)
+        p.add_node("A", 0, 0, 0)
+        p.add_node("B", L, 0, 0)
+        p.add_member("M1", "A", "B", material="S", section="S1")
+        p.set_restraint("A", ux=True, uy=True, uz=True, rx=True, ry=True, rz=True)
+        p.add_load_case("C")
+        p.add_nodal_load("C", "B", fx=-500.0)
+        record(p)
+        p.analyze()
+        rep = design_member(p, "M1")
+        self.assertAlmostEqual(rep.demand["compression"][0], 500.0, delta=1e-6)
+        self.assertAlmostEqual(rep.demand["tension"][0], 0.0, delta=1e-6)
+
+
+class StaleAndMissingTest(unittest.TestCase):
+
+    def test_saving_a_steel_record_does_not_make_results_stale(self):
+        p = cantilever()
+        p.analyze()
+        record(p)
+        self.assertEqual(p.result_status("LC"), "verified")
+        self.assertNotEqual(p.digest(), p.analysis_digest())
+
+    def test_editing_an_analysis_input_still_makes_results_stale(self):
+        p = cantilever()
+        record(p)
+        p.analyze()
+        p.move_node("B", L + 0.2, 0, 0)
+        self.assertEqual(p.result_status("LC"), "stale")
+
+    def test_stale_result_refuses_demand_and_states_why(self):
+        p = cantilever()
+        record(p)
+        p.analyze()
+        p.move_node("B", L + 0.5, 0, 0)
+        rep = design_member(p, "M1")
+        self.assertFalse(rep.complete)
+        self.assertEqual(rep.demand, {})
+        self.assertTrue(any("stale" in r for r in rep.reasons))
+        self.assertTrue(all(r.demand is None for r in rep.rows))
+
+    def test_missing_record_refuses_completeness_even_with_results(self):
+        p = cantilever()
+        p.analyze()
+        rep = design_member(p, "M1")
+        self.assertFalse(rep.complete)
+        self.assertTrue(any("رکورد فولاد" in r for r in rep.reasons))
+
+    def test_failed_result_is_never_used_as_demand(self):
+        p = cantilever()
+        record(p)
+        p.results["LC"] = {"fingerprint": p.analysis_digest(), "kind": "case", "failed": "boom"}
+        rep = design_member(p, "M1")
+        self.assertEqual(rep.demand, {})
+        self.assertTrue(any("failed" in r for r in rep.reasons))
+
+
+class CapacityAndVerdictTest(unittest.TestCase):
+
+    def test_every_limit_state_is_listed_with_its_missing_source_reason(self):
+        p = cantilever()
+        record(p)
+        p.analyze()
+        rep = design_member(p, "M1")
+        self.assertEqual([r.code for r in rep.rows], [c[0] for c in LIMIT_STATES])
+        for row in rep.rows:
+            self.assertIsNone(row.capacity)
+            self.assertEqual(row.status, NOT_VERIFIABLE)
+            self.assertIn("G-29", row.reason)
+
+    def test_verdict_is_never_pass_or_fail_without_official_capacities(self):
+        p = cantilever()
+        record(p)
+        p.analyze()
+        self.assertEqual(design_member(p, "M1").verdict, NOT_VERIFIABLE)
+
+    def test_demand_and_capacity_are_separate_fields(self):
+        p = cantilever()
+        record(p)
+        p.analyze()
+        row = next(r for r in design_member(p, "M1").rows if r.code == "flexure_xz")
+        self.assertAlmostEqual(row.demand, P * L, delta=1e-6)
+        self.assertIsNone(row.capacity)
+        self.assertEqual(row.demand_unit, "N·m")
+
+    def test_evaluate_check_is_not_verifiable_without_capacity(self):
+        self.assertEqual(evaluate_check(100.0, None), (NOT_VERIFIABLE, None))
+        self.assertEqual(evaluate_check(None, 100.0), (NOT_VERIFIABLE, None))
+
+    def test_evaluate_check_logic_with_a_capacity_value(self):
+        status, ratio = evaluate_check(80.0, 100.0)
+        self.assertEqual((status, round(ratio, 9)), (PASS, 0.8))
+        self.assertEqual(evaluate_check(100.0, 100.0)[0], PASS)
+        self.assertEqual(evaluate_check(120.0, 100.0)[0], FAIL)
+
+    def test_evaluate_check_refuses_invalid_numbers(self):
+        with self.assertRaises(ValueError):
+            evaluate_check(-1.0, 100.0)
+        with self.assertRaises(ValueError):
+            evaluate_check(10.0, 0.0)
+
+    def test_injected_capacity_still_cannot_pass_while_interaction_is_unverified(self):
+        # آزمون منطقی: ظرفیت «آزمایشی» به همهٔ حالت‌ها داده می‌شود؛ اندرکنش تقاضای قابل محاسبه ندارد،
+        # پس حکم کلی همچنان NOT_VERIFIABLE است. این مقدار هرگز از منبع تولیدی نمی‌آید.
+        p = cantilever()
+        record(p)
+        p.analyze()
+        test_only = {code: 1e12 for code, *_ in LIMIT_STATES}
+        rep = design_member(p, "M1", capacity_source=test_only)
+        self.assertEqual(rep.verdict, NOT_VERIFIABLE)
+        statuses = {r.code: r.status for r in rep.rows}
+        self.assertEqual(statuses["flexure_xz"], PASS)
+        self.assertEqual(statuses["interaction"], NOT_VERIFIABLE)
+
+    def test_record_conflict_does_not_block_structural_analysis(self):
+        p = cantilever()
+        p.add_section("S2", A=0.02, Iy=2e-4, Iz=2e-4, J=3e-4)
+        record(p)
+        p.assign_member("M1", section="S2")
+        self.assertEqual(p.analyze(), {"LC": "verified"})
+
+    def test_conflicting_record_makes_design_incomplete(self):
+        p = cantilever()
+        p.add_section("S2", A=0.02, Iy=2e-4, Iz=2e-4, J=3e-4)
+        record(p)
+        p.assign_member("M1", section="S2")
+        p.analyze()                              # re-analyse so results are verified: only the conflict can block
+        self.assertEqual(p.result_status("LC"), "verified")
+        rep = design_member(p, "M1")
+        self.assertFalse(rep.complete)
+        self.assertTrue(any("ناهمخوان" in r for r in rep.reasons))
+        self.assertIsNotNone(rep.demand)
+        self.assertNotEqual(rep.demand, {})
+
+
+if __name__ == "__main__":
+    unittest.main()

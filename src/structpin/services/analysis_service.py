@@ -91,6 +91,7 @@ class AnalysisReport:
     internal_forces:    member_id -> {'x': (...), 'N': (...), 'V': (...), 'M': (...)}
     n_points:           int مثبت و غیر bool (تعداد تقسیمات تحلیل داخلی)
     warnings:           tuple از رشته‌ها (فعلاً خالی)
+    analysis_kind:      "code_independent" (بدون ورودی آیین‌نامه‌ای)
     """
 
     displacements: MappingProxyType
@@ -99,6 +100,7 @@ class AnalysisReport:
     internal_forces: MappingProxyType
     n_points: int
     warnings: tuple = field(default_factory=tuple)
+    analysis_kind: str = "code_independent"   # تحلیل الاستیک کاربر؛ بدون ورودی آیین‌نامه‌ای (G-09، بند ۱۰)
 
     def __post_init__(self):
         object.__setattr__(self, "displacements", _freeze_mapping_of_triplets(self.displacements))

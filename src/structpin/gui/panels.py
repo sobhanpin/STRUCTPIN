@@ -1,0 +1,729 @@
+"""پنل‌های ورودی و بازرسی (PySide6). هر پنل فقط درخواست‌های ساده را منتشر می‌کند؛ منطق مهندسی در سرویس است."""
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (
+    QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
+    QLineEdit, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+)
+
+from structpin.services.space_project import NODAL_FIELDS, RESTRAINT_FIELDS
+
+RANGE = 1e12
+
+
+def _spin(value=0.0, decimals=6, minimum=-RANGE, maximum=RANGE):
+    box = QDoubleSpinBox()
+    box.setDecimals(decimals)
+    box.setRange(minimum, maximum)
+    box.setValue(value)
+    return box
+
+
+def _table(headers):
+    table = QTableWidget(0, len(headers))
+    table.setHorizontalHeaderLabels(headers)
+    table.setEditTriggers(QTableWidget.NoEditTriggers)
+    table.setSelectionBehavior(QTableWidget.SelectRows)
+    return table
+
+
+def _fill(table, rows):
+    table.setRowCount(len(rows))
+    for r, row in enumerate(rows):
+        for c, value in enumerate(row):
+            text = f"{value:.6g}" if isinstance(value, float) else str(value)
+            table.setItem(r, c, QTableWidgetItem(text))
+    table.resizeColumnsToContents()
+
+
+class PropertyPanel(QWidget):
+    applyNode = Signal(str, float, float, float)
+    applyRestraint = Signal(str, dict)
+    applyMember = Signal(str, object, object)
+    deleteRequested = Signal(str, str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._node = None
+        self._member = None
+        layout = QVBoxLayout(self)
+        self.title = QLabel("هیچ عضو یا گره‌ای انتخاب نشده است")
+        self.title.setWordWrap(True)
+        layout.addWidget(self.title)
+
+        self.node_box = QGroupBox("گره")
+        f = QFormLayout(self.node_box)
+        self.x = _spin()
+        self.y = _spin()
+        self.z = _spin()
+        f.addRow("X (m)", self.x)
+        f.addRow("Y (m)", self.y)
+        f.addRow("Z (m)", self.z)
+        self.apply_node_btn = QPushButton("اعمال مختصات")
+        self.apply_node_btn.clicked.connect(self._on_apply_node)
+        f.addRow(self.apply_node_btn)
+        self.restraint_checks = {}
+        grid = QGridLayout()
+        for k, name in enumerate(RESTRAINT_FIELDS):
+            cb = QCheckBox(name)
+            self.restraint_checks[name] = cb
+            grid.addWidget(cb, k // 3, k % 3)
+        f.addRow(QLabel("قیدها (تکیه‌گاه):"))
+        f.addRow(grid)
+        self.apply_restraint_btn = QPushButton("اعمال قیدها")
+        self.apply_restraint_btn.clicked.connect(self._on_apply_restraint)
+        f.addRow(self.apply_restraint_btn)
+        self.delete_node_btn = QPushButton("حذف گره")
+        self.delete_node_btn.clicked.connect(lambda: self._request_delete("node"))
+        f.addRow(self.delete_node_btn)
+        layout.addWidget(self.node_box)
+
+        self.member_box = QGroupBox("عضو")
+        mf = QFormLayout(self.member_box)
+        self.mat_combo = QComboBox()
+        self.sec_combo = QComboBox()
+        mf.addRow("مصالح", self.mat_combo)
+        mf.addRow("مقطع", self.sec_combo)
+        self.apply_member_btn = QPushButton("اعمال مصالح و مقطع")
+        self.apply_member_btn.clicked.connect(self._on_apply_member)
+        mf.addRow(self.apply_member_btn)
+        self.delete_member_btn = QPushButton("حذف عضو")
+        self.delete_member_btn.clicked.connect(lambda: self._request_delete("member"))
+        mf.addRow(self.delete_member_btn)
+        layout.addWidget(self.member_box)
+        layout.addStretch(1)
+        self.show_none()
+
+    def show_none(self):
+        self._node = None
+        self._member = None
+        self.title.setText("هیچ عضو یا گره‌ای انتخاب نشده است")
+        self.node_box.setEnabled(False)
+        self.member_box.setEnabled(False)
+
+    def load(self, project, node_id, member_id):
+        self._node, self._member = node_id, member_id
+        self.mat_combo.clear()
+        self.mat_combo.addItem("—", None)
+        for name in project.materials:
+            self.mat_combo.addItem(name, name)
+        self.sec_combo.clear()
+        self.sec_combo.addItem("—", None)
+        for name in project.sections:
+            self.sec_combo.addItem(name, name)
+        if node_id is not None:
+            self.title.setText(f"گره {node_id}")
+            x, y, z = project.nodes[node_id]
+            for box, v in ((self.x, x), (self.y, y), (self.z, z)):
+                box.setValue(v)
+            flags = project.restraints.get(node_id, (False,) * len(RESTRAINT_FIELDS))
+            for name, value in zip(RESTRAINT_FIELDS, flags):
+                self.restraint_checks[name].setChecked(bool(value))
+            self.node_box.setEnabled(True)
+            self.member_box.setEnabled(False)
+        elif member_id is not None:
+            d = project.members[member_id]
+            self.title.setText(f"عضو {member_id}: {d['i']} → {d['j']}")
+            self.mat_combo.setCurrentIndex(max(0, self.mat_combo.findData(d["material"])))
+            self.sec_combo.setCurrentIndex(max(0, self.sec_combo.findData(d["section"])))
+            self.node_box.setEnabled(False)
+            self.member_box.setEnabled(True)
+        else:
+            self.show_none()
+
+    def _on_apply_node(self):
+        if self._node is not None:
+            self.applyNode.emit(self._node, self.x.value(), self.y.value(), self.z.value())
+
+    def _on_apply_restraint(self):
+        if self._node is not None:
+            self.applyRestraint.emit(self._node, {n: cb.isChecked() for n, cb in self.restraint_checks.items()})
+
+    def _on_apply_member(self):
+        if self._member is not None:
+            self.applyMember.emit(self._member, self.mat_combo.currentData(), self.sec_combo.currentData())
+
+    def _request_delete(self, kind):
+        target = self._node if kind == "node" else self._member
+        if target is not None:
+            self.deleteRequested.emit(kind, target)
+
+
+class ModelPanel(QWidget):
+    addMaterial = Signal(str, float, float, float, float)
+    addSection = Signal(str, float, float, float, float)
+    addGridX = Signal(str, float)
+    addGridY = Signal(str, float)
+    addLevel = Signal(str, float)
+    levelChosen = Signal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        layout = QVBoxLayout(self)
+
+        mat_box = QGroupBox("مصالح (ورودی کاربر)")
+        ml = QVBoxLayout(mat_box)
+        self.mat_table = _table(["نام", "E (Pa)", "ν", "α", "ρ"])
+        ml.addWidget(self.mat_table)
+        mrow = QHBoxLayout()
+        self.mat_name = QLineEdit("MAT1")
+        self.mat_e = _spin(200e9, 0, 0, 1e13)
+        self.mat_nu = _spin(0.3, 4, -0.99, 0.49)
+        self.mat_alpha = _spin(0.0, 8, -1, 1)
+        self.mat_rho = _spin(0.0, 3, 0, 1e7)
+        for w in (self.mat_name, self.mat_e, self.mat_nu, self.mat_alpha, self.mat_rho):
+            mrow.addWidget(w)
+        btn = QPushButton("افزودن مصالح")
+        btn.clicked.connect(lambda: self.addMaterial.emit(self.mat_name.text(), self.mat_e.value(),
+                                                          self.mat_nu.value(), self.mat_alpha.value(),
+                                                          self.mat_rho.value()))
+        mrow.addWidget(btn)
+        ml.addLayout(mrow)
+        layout.addWidget(mat_box)
+
+        sec_box = QGroupBox("مقاطع (ورودی کاربر، SI؛ مقادیر را از مدرک مهندسی خود وارد کنید)")
+        sl = QVBoxLayout(sec_box)
+        self.sec_table = _table(["نام", "A (m²)", "Iy (m⁴)", "Iz (m⁴)", "J (m⁴)"])
+        sl.addWidget(self.sec_table)
+        srow = QHBoxLayout()
+        self.sec_name = QLineEdit("SEC1")
+        self.sec_a = _spin(0.0, 8, 0, 1)
+        self.sec_iy = _spin(0.0, 10, 0, 1)
+        self.sec_iz = _spin(0.0, 10, 0, 1)
+        self.sec_j = _spin(0.0, 10, 0, 1)
+        for w in (self.sec_name, self.sec_a, self.sec_iy, self.sec_iz, self.sec_j):
+            srow.addWidget(w)
+        sbtn = QPushButton("افزودن مقطع")
+        sbtn.clicked.connect(lambda: self.addSection.emit(self.sec_name.text(), self.sec_a.value(),
+                                                          self.sec_iy.value(), self.sec_iz.value(),
+                                                          self.sec_j.value()))
+        srow.addWidget(sbtn)
+        sl.addLayout(srow)
+        layout.addWidget(sec_box)
+
+        grid_box = QGroupBox("شبکه و ترازها")
+        gl = QGridLayout(grid_box)
+        self.gx_name = QLineEdit("G1")
+        self.gx_val = _spin(0.0, 4, -1e6, 1e6)
+        bx = QPushButton("افزودن خط X")
+        bx.clicked.connect(lambda: self.addGridX.emit(self.gx_name.text(), self.gx_val.value()))
+        self.gy_name = QLineEdit("A")
+        self.gy_val = _spin(0.0, 4, -1e6, 1e6)
+        by = QPushButton("افزودن خط Y")
+        by.clicked.connect(lambda: self.addGridY.emit(self.gy_name.text(), self.gy_val.value()))
+        self.lv_name = QLineEdit("L1")
+        self.lv_val = _spin(3.0, 4, -1e6, 1e6)
+        bl = QPushButton("افزودن تراز")
+        bl.clicked.connect(lambda: self.addLevel.emit(self.lv_name.text(), self.lv_val.value()))
+        gl.addWidget(QLabel("X:"), 0, 0)
+        gl.addWidget(self.gx_name, 0, 1)
+        gl.addWidget(self.gx_val, 0, 2)
+        gl.addWidget(bx, 0, 3)
+        gl.addWidget(QLabel("Y:"), 1, 0)
+        gl.addWidget(self.gy_name, 1, 1)
+        gl.addWidget(self.gy_val, 1, 2)
+        gl.addWidget(by, 1, 3)
+        gl.addWidget(QLabel("تراز:"), 2, 0)
+        gl.addWidget(self.lv_name, 2, 1)
+        gl.addWidget(self.lv_val, 2, 2)
+        gl.addWidget(bl, 2, 3)
+        self.grid_list = QLabel("")
+        self.grid_list.setWordWrap(True)
+        gl.addWidget(self.grid_list, 3, 0, 1, 4)
+        layout.addWidget(grid_box)
+        layout.addStretch(1)
+
+    def load(self, project):
+        _fill(self.mat_table, [(n, m["E"], m["nu"], m["alpha"], m["rho"]) for n, m in project.materials.items()])
+        _fill(self.sec_table, [(n, s["A"], s["Iy"], s["Iz"], s["J"]) for n, s in project.sections.items()])
+        grids = ", ".join(f"{k}={v:g}" for k, v in project.grids_x.items())
+        gys = ", ".join(f"{k}={v:g}" for k, v in project.grids_y.items())
+        lvs = ", ".join(f"{k}={v:g} m" for k, v in project.levels.items())
+        self.grid_list.setText(f"X: {grids or '—'}\nY: {gys or '—'}\nتراز: {lvs or '—'}")
+
+
+class LoadPanel(QWidget):
+    addCase = Signal(str)
+    addNodal = Signal(str, str, object)
+    addUdl = Signal(str, str, float, float, float)
+    addPoint = Signal(str, str, float, float, float, float)
+    caseChanged = Signal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        layout = QVBoxLayout(self)
+        top = QHBoxLayout()
+        self.case_combo = QComboBox()
+        self.case_combo.currentTextChanged.connect(self._on_case)
+        top.addWidget(QLabel("الگوی بار:"))
+        top.addWidget(self.case_combo, 1)
+        self.new_case = QLineEdit("LC1")
+        top.addWidget(self.new_case)
+        bc = QPushButton("افزودن الگو")
+        bc.clicked.connect(lambda: self.addCase.emit(self.new_case.text()))
+        top.addWidget(bc)
+        layout.addLayout(top)
+
+        nbox = QGroupBox("بار گرهی (گره انتخاب‌شده یا انتخاب در فهرست)")
+        nl = QFormLayout(nbox)
+        self.node_combo = QComboBox()
+        nl.addRow("گره", self.node_combo)
+        self.nodal = {name: _spin(0.0, 3) for name in NODAL_FIELDS}
+        row = QHBoxLayout()
+        for name in NODAL_FIELDS:
+            row.addWidget(QLabel(name))
+            row.addWidget(self.nodal[name])
+        nl.addRow(row)
+        bn = QPushButton("افزودن بار گرهی")
+        bn.clicked.connect(self._on_add_nodal)
+        nl.addRow(bn)
+        layout.addWidget(nbox)
+
+        ubox = QGroupBox("بار گسترده عضو (N/m)")
+        ul = QFormLayout(ubox)
+        self.member_combo = QComboBox()
+        ul.addRow("عضو", self.member_combo)
+        urow = QHBoxLayout()
+        self.udl = {k: _spin(0.0, 3) for k in ("qx", "qy", "qz")}
+        for k in ("qx", "qy", "qz"):
+            urow.addWidget(QLabel(k))
+            urow.addWidget(self.udl[k])
+        ul.addRow(urow)
+        bu = QPushButton("افزودن بار گسترده")
+        bu.clicked.connect(self._on_add_udl)
+        ul.addRow(bu)
+        layout.addWidget(ubox)
+
+        pbox = QGroupBox("بار متمرکز عضو (N؛ موقعیت از گره i، m)")
+        pl = QFormLayout(pbox)
+        self.point_member = QComboBox()
+        pl.addRow("عضو", self.point_member)
+        self.point_a = _spin(0.0, 4, 0.0, 1e6)
+        pl.addRow("موقعیت a (m)", self.point_a)
+        prow = QHBoxLayout()
+        self.point = {k: _spin(0.0, 3) for k in ("px", "py", "pz")}
+        for k in ("px", "py", "pz"):
+            prow.addWidget(QLabel(k))
+            prow.addWidget(self.point[k])
+        pl.addRow(prow)
+        bp = QPushButton("افزودن بار متمرکز")
+        bp.clicked.connect(self._on_add_point)
+        pl.addRow(bp)
+        layout.addWidget(pbox)
+
+        self.summary = QLabel("")
+        self.summary.setWordWrap(True)
+        layout.addWidget(self.summary)
+        layout.addStretch(1)
+
+    def load(self, project, selected_node=None):
+        current = self.case_combo.currentText()
+        self.case_combo.blockSignals(True)
+        self.case_combo.clear()
+        self.case_combo.addItems(list(project.cases))
+        if current and self.case_combo.findText(current) >= 0:
+            self.case_combo.setCurrentText(current)
+        self.case_combo.blockSignals(False)
+        self.node_combo.clear()
+        self.node_combo.addItems(list(project.nodes))
+        if selected_node is not None and self.node_combo.findText(selected_node) >= 0:
+            self.node_combo.setCurrentText(selected_node)
+        self.member_combo.clear()
+        self.member_combo.addItems(list(project.members))
+        self.point_member.clear()
+        self.point_member.addItems(list(project.members))
+        case = self.case_combo.currentText()
+        if case:
+            data = project.cases[case]
+            self.summary.setText(f"{case}: {len(data['nodal'])} بار گرهی، {len(data['udl'])} بار گسترده")
+        else:
+            self.summary.setText("هنوز الگوی بار تعریف نشده است")
+
+    def current_case(self):
+        return self.case_combo.currentText() or None
+
+    def _on_case(self, name):
+        self.caseChanged.emit(name)
+
+    def _on_add_nodal(self):
+        case = self.current_case()
+        node = self.node_combo.currentText()
+        if case and node:
+            self.addNodal.emit(case, node, {k: box.value() for k, box in self.nodal.items()})
+
+    def _on_add_point(self):
+        case = self.current_case()
+        member = self.point_member.currentText()
+        if case and member:
+            self.addPoint.emit(case, member, self.point_a.value(), self.point["px"].value(),
+                               self.point["py"].value(), self.point["pz"].value())
+
+    def _on_add_udl(self):
+        case = self.current_case()
+        member = self.member_combo.currentText()
+        if case and member:
+            self.addUdl.emit(case, member, self.udl["qx"].value(), self.udl["qy"].value(), self.udl["qz"].value())
+
+
+class CombinationPanel(QWidget):
+    addCombination = Signal(str, str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        layout = QVBoxLayout(self)
+        self.table = _table(["ترکیب", "ضرایب"])
+        layout.addWidget(self.table)
+        form = QFormLayout()
+        self.name = QLineEdit("C1")
+        self.factors = QLineEdit("LC1=1.0")
+        self.factors.setPlaceholderText("مثال: LC1=1.35; LC2=1.5 (فقط ضرایب عددی کاربر)")
+        form.addRow("نام", self.name)
+        form.addRow("ضرایب", self.factors)
+        btn = QPushButton("افزودن ترکیب")
+        btn.clicked.connect(lambda: self.addCombination.emit(self.name.text(), self.factors.text()))
+        form.addRow(btn)
+        layout.addLayout(form)
+        layout.addStretch(1)
+
+    def load(self, project):
+        rows = [(n, "; ".join(f"{c}={f:g}" for c, f in fs)) for n, fs in project.combinations.items()]
+        _fill(self.table, rows)
+
+
+def parse_factors(text):
+    """'LC1=1.35; LC2=1.5' → {'LC1': 1.35, 'LC2': 1.5}. خطای قالب ValueError با پیام فارسی."""
+    out = {}
+    for part in text.split(";"):
+        part = part.strip()
+        if not part:
+            continue
+        if "=" not in part:
+            raise ValueError(f"قالب ضریب نادرست است: {part!r}")
+        name, _, value = part.partition("=")
+        try:
+            out[name.strip()] = float(value.strip())
+        except ValueError as exc:
+            raise ValueError(f"ضریب عددی نیست: {value.strip()!r}") from exc
+    if not out:
+        raise ValueError("ضریبی وارد نشده است")
+    return out
+
+
+class ResultsPanel(QWidget):
+    selectionChanged = Signal(object, bool, float)
+    diagramChanged = Signal()
+    envelopeMemberChanged = Signal(str)
+    memberRequested = Signal(str)
+    nodeRequested = Signal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        layout = QVBoxLayout(self)
+        top = QHBoxLayout()
+        self.target = QComboBox()
+        self.target.currentTextChanged.connect(self._emit)
+        top.addWidget(QLabel("الگو یا ترکیب:"))
+        top.addWidget(self.target, 1)
+        layout.addLayout(top)
+        self.status = QLabel("")
+        self.status.setWordWrap(True)
+        layout.addWidget(self.status)
+        dr = QHBoxLayout()
+        self.show_deformed = QCheckBox("نمایش تغییرشکل")
+        self.show_deformed.toggled.connect(self._emit)
+        self.scale = _spin(100.0, 1, 1e-6, 1e9)
+        self.scale.valueChanged.connect(self._emit)
+        dr.addWidget(self.show_deformed)
+        dr.addWidget(QLabel("مقیاس:"))
+        dr.addWidget(self.scale)
+        layout.addLayout(dr)
+        from structpin.services.result_view import DISPLACEMENT_HEADERS, GLOBAL_HEADERS, LOCAL_HEADERS
+        from structpin.unit_names import FORCE, MOMENT
+        self.conventions = QLabel("")
+        self.conventions.setWordWrap(True)
+        self.disp = _table(["گره"] + [f"{c} ({'m' if i < 3 else 'rad'})"
+                                     for i, c in enumerate(DISPLACEMENT_HEADERS)])
+        self.reac = _table(["گره"] + [f"{h} ({FORCE if i < 3 else MOMENT})"
+                                     for i, h in enumerate(GLOBAL_HEADERS)])
+        local_units = {"N": FORCE, "Vy": FORCE, "Vz": FORCE, "T": MOMENT, "My": MOMENT, "Mz": MOMENT}
+        self.forces_local = _table(["عضو", "انتها", "گره"] + [f"{h} ({local_units[h]})" for h in LOCAL_HEADERS])
+        self.forces_global = _table(["عضو", "انتها", "گره"] + [
+            f"{h} ({FORCE if i < 3 else MOMENT})" for i, h in enumerate(GLOBAL_HEADERS)])
+        self.forces = self.forces_local      # نام قدیمی برای سازگاری
+        for t in (self.disp, self.reac, self.forces_local, self.forces_global):
+            t.itemSelectionChanged.connect(lambda t=t: self._on_row_selected(t))
+        layout.addWidget(self.conventions)
+        layout.addWidget(QLabel("تغییرمکان گره‌ها (m و rad)"))
+        layout.addWidget(self.disp)
+        layout.addWidget(QLabel("واکنش تکیه‌گاهی (در دستگاه سراسری؛ کلیک = انتخاب گره)"))
+        layout.addWidget(self.reac)
+        layout.addWidget(QLabel("نیروهای انتهای اعضا — دستگاه محلی عضو (کلیک = انتخاب عضو)"))
+        layout.addWidget(self.forces_local)
+        layout.addWidget(QLabel("نیروهای انتهای اعضا — دستگاه سراسری"))
+        layout.addWidget(self.forces_global)
+        self.warnings = QLabel("")
+        self.warnings.setWordWrap(True)
+        layout.addWidget(self.warnings)
+
+        dg = QGroupBox("نمودار نیروهای داخلی (برش و لنگر)")
+        dl = QFormLayout(dg)
+        self.diag_show = QCheckBox("نمایش نمودار در نما")
+        self.diag_show.toggled.connect(self._diagram_changed)
+        dl.addRow(self.diag_show)
+        self.diag_plane = QComboBox()
+        self.diag_plane.addItem("صفحهٔ xy: V = Vy، M = +Mz", "xy")
+        self.diag_plane.addItem("صفحهٔ xz: V = Vz، M = −My", "xz")
+        self.diag_plane.currentIndexChanged.connect(self._diagram_changed)
+        dl.addRow("صفحه", self.diag_plane)
+        self.diag_quantity = QComboBox()
+        self.diag_quantity.addItem("برش V (N)", "V")
+        self.diag_quantity.addItem("لنگر خمشی M (N·m، کشش پایین مثبت)", "M")
+        self.diag_quantity.currentIndexChanged.connect(self._diagram_changed)
+        dl.addRow("کمیت", self.diag_quantity)
+        self.diag_member = QComboBox()
+        self.diag_member.currentIndexChanged.connect(self._diagram_changed)
+        dl.addRow("عضو", self.diag_member)
+        self.diag_mult = _spin(1.0, 2, 0.05, 20.0)
+        self.diag_mult.valueChanged.connect(self._diagram_changed)
+        dl.addRow("ضریب مقیاس (۱ = پرکردن ۱۸٪ ابعاد)", self.diag_mult)
+        self.diag_info = QLabel("")
+        self.diag_info.setWordWrap(True)
+        dl.addRow(self.diag_info)
+        layout.addWidget(dg)
+
+        eg = QGroupBox("پوشش نیاز عضو (Demand Envelope)")
+        el = QVBoxLayout(eg)
+        erow = QHBoxLayout()
+        erow.addWidget(QLabel("عضو:"))
+        self.env_member = QComboBox()
+        self.env_member.currentIndexChanged.connect(lambda _i: self.envelopeMemberChanged.emit(self.env_member.currentData() or ""))
+        erow.addWidget(self.env_member, 1)
+        el.addLayout(erow)
+        self.env_status = QLabel("")
+        self.env_status.setWordWrap(True)
+        el.addWidget(self.env_status)
+        self.env_table = _table(["کمیت", "مقدار", "واحد", "حالت بار / ترکیب", "x (m)", "حد"])
+        el.addWidget(self.env_table)
+        layout.addWidget(eg)
+
+    def set_envelope(self, members, member, status_text, rows):
+        self.env_member.blockSignals(True)
+        self.env_member.clear()
+        for mid in members:
+            self.env_member.addItem(mid, mid)
+        if member is not None and self.env_member.findData(member) >= 0:
+            self.env_member.setCurrentIndex(self.env_member.findData(member))
+        self.env_member.blockSignals(False)
+        self.env_status.setText(status_text)
+        _fill(self.env_table, rows)
+
+    def _diagram_changed(self, *_):
+        self.diagramChanged.emit()
+
+    def set_diagram_info(self, text):
+        self.diag_info.setText(text)
+
+    def diagram_member_choice(self):
+        return self.diag_member.currentData()
+
+    def load(self, project, preferred=None):
+        current = self.target.currentText()
+        self.target.blockSignals(True)
+        self.target.clear()
+        for name, status in scene_choices(project):
+            self.target.addItem(f"{name}  [{status}]", name)
+        idx = self.target.findData(preferred or current)
+        if idx >= 0:
+            self.target.setCurrentIndex(idx)
+        self.target.blockSignals(False)
+        previous = self.diag_member.currentData()
+        self.diag_member.blockSignals(True)
+        self.diag_member.clear()
+        self.diag_member.addItem("همهٔ اعضا", None)
+        for mid in project.members:
+            self.diag_member.addItem(mid, mid)
+        idx = self.diag_member.findData(previous)
+        self.diag_member.setCurrentIndex(max(0, idx))
+        self.diag_member.blockSignals(False)
+        self._refresh_tables(project)
+
+    def _refresh_tables(self, project):
+        from structpin.services.result_view import CONVENTIONS, result_view
+        name = self.target.currentData()
+        for t in (self.disp, self.reac, self.forces_local, self.forces_global):
+            t.setRowCount(0)
+        if not name:
+            self.status.setText("هیچ الگو یا ترکیبی تعریف نشده است")
+            self.warnings.setText("")
+            self.conventions.setText("")
+            return
+        view = result_view(project, name)
+        self.status.setText(f"وضعیت {name}: {status_text(view['status'])}")
+        self.conventions.setText("علامت‌ها و واحدها:\n" + "\n".join("• " + c for c in CONVENTIONS))
+        if view["status"] != "verified":
+            # هیچ عددی برای نتیجهٔ غیرمعتبر نمایش داده نمی‌شود؛ فقط وضعیت و علت
+            self.warnings.setText(view["message"])
+            return
+        _fill(self.disp, view["displacements"])
+        _fill(self.reac, view["reactions"])
+        _fill(self.forces_local, [(e["member"], e["end"], e["node"], *e["local"]) for e in view["member_ends"]])
+        _fill(self.forces_global, [(e["member"], e["end"], e["node"], *e["global"]) for e in view["member_ends"]])
+        self.warnings.setText("\n".join(view["warnings"]) or "هشداری از موتور تحلیل گزارش نشده است.")
+
+    def _on_row_selected(self, table):
+        row = table.currentRow()
+        if row < 0:
+            return
+        first = table.item(row, 0)
+        if table in (self.forces_local, self.forces_global):
+            if first is not None:
+                self.memberRequested.emit(first.text())
+        elif first is not None:
+            self.nodeRequested.emit(first.text())
+
+    def _emit(self, *_):
+        name = self.target.currentData()
+        self.selectionChanged.emit(name, self.show_deformed.isChecked(), self.scale.value())
+
+
+def scene_choices(project):
+    from structpin.gui import scene as scn
+    return scn.result_choices(project)
+
+
+def status_text(status):
+    return {"verified": "معتبر (verified)", "stale": "قدیمی (stale)", "failed": "ناموفق (failed)",
+            "missing": "تحلیل نشده (missing)"}.get(status, status)
+
+
+class SteelPanel(QWidget):
+    """رکورد عضو فولادی و گزارش تقاضا-ظرفیت. ظرفیت‌های بدون منبع رسمی NOT_VERIFIABLE نمایش داده می‌شوند."""
+
+    saveRecord = Signal(str, object)
+    removeRecord = Signal(str)
+    memberChanged = Signal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        layout = QVBoxLayout(self)
+        top = QHBoxLayout()
+        self.member = QComboBox()
+        self.member.currentIndexChanged.connect(lambda _i: self.memberChanged.emit(self.member.currentData() or ""))
+        top.addWidget(QLabel("عضو:"))
+        top.addWidget(self.member, 1)
+        layout.addLayout(top)
+
+        rec = QGroupBox("رکورد فولاد عضو (ورودی کاربر)")
+        f = QFormLayout(rec)
+        self.section = QComboBox()
+        self.material = QComboBox()
+        f.addRow("مقطع", self.section)
+        f.addRow("مصالح", self.material)
+        self.ly = _spin(0.0, 4, 0.0, 1e6)
+        self.lz = _spin(0.0, 4, 0.0, 1e6)
+        f.addRow("طول مؤثر حول y (m)", self.ly)
+        f.addRow("طول مؤثر حول z (m)", self.lz)
+        self.brace_y = QCheckBox("مهار جانبی در جهت y")
+        self.brace_z = QCheckBox("مهار جانبی در جهت z")
+        self.torsion = QCheckBox("مهار پیچشی در دو انتها")
+        f.addRow(self.brace_y)
+        f.addRow(self.brace_z)
+        f.addRow(self.torsion)
+        self.axes_label = QLabel("محور محلی: default_Z (از هندسهٔ عضو محاسبه می‌شود)")
+        f.addRow(self.axes_label)
+        row = QHBoxLayout()
+        btn_save = QPushButton("ذخیرهٔ رکورد")
+        btn_save.clicked.connect(self._on_save)
+        btn_remove = QPushButton("حذف رکورد")
+        btn_remove.clicked.connect(self._on_remove)
+        row.addWidget(btn_save)
+        row.addWidget(btn_remove)
+        f.addRow(row)
+        self.record_status = QLabel("")
+        self.record_status.setWordWrap(True)
+        f.addRow(self.record_status)
+        layout.addWidget(rec)
+
+        self.verdict = QLabel("")
+        self.verdict.setWordWrap(True)
+        layout.addWidget(self.verdict)
+        self.table = _table(["حالت حدی", "تقاضا", "واحد", "حالت بار", "ظرفیت", "وضعیت", "دلیل"])
+        layout.addWidget(self.table)
+        self.reasons = QLabel("")
+        self.reasons.setWordWrap(True)
+        layout.addWidget(self.reasons)
+        layout.addStretch(1)
+
+    def current_member(self):
+        return self.member.currentData()
+
+    def load(self, project, member_id, member_length=None):
+        self.member.blockSignals(True)
+        self.member.clear()
+        for mid in project.members:
+            self.member.addItem(mid, mid)
+        if member_id is not None and self.member.findData(member_id) >= 0:
+            self.member.setCurrentIndex(self.member.findData(member_id))
+        self.member.blockSignals(False)
+        self.section.clear()
+        self.section.addItems(list(project.sections))
+        self.material.clear()
+        self.material.addItems(list(project.materials))
+        mid = self.current_member()
+        if mid is None:
+            self.record_status.setText("هیچ عضوی در مدل نیست")
+            return
+        rec = project.steel_members.get(mid)
+        member = project.members[mid]
+        self.section.setCurrentIndex(max(0, self.section.findText(
+            rec["section"] if rec else member["section"] or "")))
+        self.material.setCurrentIndex(max(0, self.material.findText(
+            rec["material"] if rec else member["material"] or "")))
+        default_length = member_length if member_length else 0.0
+        self.ly.setValue(rec["effective_length_y"] if rec else default_length)
+        self.lz.setValue(rec["effective_length_z"] if rec else default_length)
+        self.brace_y.setChecked(bool(rec and rec["lateral_brace_y"]))
+        self.brace_z.setChecked(bool(rec and rec["lateral_brace_z"]))
+        self.torsion.setChecked(bool(rec and rec["end_torsion_restraint"]))
+        self.record_status.setText("رکورد ذخیره شده است" if rec else
+                                   "رکوردی ذخیره نشده است؛ طول‌ها را وارد و ذخیره کنید")
+
+    def _on_save(self):
+        mid = self.current_member()
+        if mid is None:
+            return
+        self.saveRecord.emit(mid, {
+            "section": self.section.currentText(),
+            "material": self.material.currentText(),
+            "effective_length_y": self.ly.value(),
+            "effective_length_z": self.lz.value(),
+            "lateral_brace_y": self.brace_y.isChecked(),
+            "lateral_brace_z": self.brace_z.isChecked(),
+            "end_torsion_restraint": self.torsion.isChecked(),
+        })
+
+    def _on_remove(self):
+        mid = self.current_member()
+        if mid is not None:
+            self.removeRecord.emit(mid)
+
+    def show_report(self, report, issues_text):
+        self.record_status.setText(issues_text)
+        self.verdict.setText(
+            f"حکم کلی: {report.verdict}"
+            + ("" if report.verdict != "NOT_VERIFIABLE" else
+               " — ظرفیت‌های رسمی در پروژه پین نشده‌اند؛ هیچ حکم PASS یا FAIL داده نمی‌شود.")
+        )
+        rows = []
+        for r in report.rows:
+            rows.append((r.title, "—" if r.demand is None else f"{r.demand:.6g}", r.demand_unit,
+                         "—" if r.demand_case is None else r.demand_case,
+                         "NOT_VERIFIABLE" if r.capacity is None else f"{r.capacity:.6g} {r.capacity_unit}",
+                         r.status, r.reason))
+        _fill(self.table, rows)
+        lines = ["• " + x for x in report.reasons]
+        if getattr(report, "slenderness", None):
+            for axis, v in report.slenderness.items():
+                lines.append(f"• نسبت لاغری محور {axis}: L_eff/r = {v['slenderness']:.6g} "
+                             f"(r = {v['radius_of_gyration_m']:.6g} m؛ حد مجاز: NOT_VERIFIABLE)")
+        self.reasons.setText("\n".join(lines))

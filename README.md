@@ -1,11 +1,124 @@
 # STRUCTPIN
 
-Structural engineering software (in development).
+نرم‌افزار مستقل مهندسی سازه (Python، دسکتاپ) در حال توسعه. موتور تحلیل بدون وابستگی خارجی اجباری است؛ رابط گرافیکی و گزارش PDF وابستگی‌های مشخص دارند (بخش «نیازمندی‌ها»).
+**هدف نهایی:** جایگزینی ETABS، SAFE و Sazeh 98 برای گردش‌کارهایی که پیاده‌سازی و اعتبارسنجی شده‌اند.
+**وضعیت:** هنوز به این هدف نرسیده است. این سند وضعیت واقعی فعلی را توصیف می‌کند (بازنگری ۲۰۲۶-۱۲-۱۱).
 
-## Current state
-- Milestone 1 (foundation) in progress.
-- Linear static analysis for 2D frames (Euler-Bernoulli beam-column, consistent uniform loads).
-- Pure Python, no third-party runtime dependencies.
+## وضعیت فعلی
 
-## Run tests
-See DEVELOPMENT_STATUS.md for the exact steps.
+| بخش | وضعیت | یادداشت |
+|---|---|---|
+| تحلیل ایستای دوبعدی (Frame2D) | پیاده‌سازی‌شده، تست‌شده، در رابط کاربری در دسترس | تست‌های رابط Tkinter در Linux بدون tkinter اجرا نشدند |
+| تحلیل سه‌بعدی (Frame3D): ایستا، مودال، طیفی، تاریخچهٔ زمانی، P-Delta | پیاده‌سازی‌شده در کتابخانه، تست‌شده | حل‌گر متراکم پیش‌فرض و پراکنده اختیاری؛ در رابط سه‌بعدی PySide6 مدل‌سازی، تحلیل ایستا، نمودار برش و لنگر، پوشش نیاز و گزارش PDF در دسترس است |
+| End Release (آزادسازی انتهایی) | پیاده‌سازی‌شده، اختیاری | با `allow_releases=True` فعال می‌شود؛ پیش‌فرض رد می‌کند |
+| ذخیره و بارگذاری پروژه (2D) | پیاده‌سازی‌شده، تست‌شده | `services/project_io.py` |
+| زیرساخت آیین‌نامه (`codes/`) | ناقص | چرخهٔ عمر، رکوردها، رجیستری و پین پروژه وجود دارند؛ ذخیرهٔ دائمی، واردسازی/صادرسازی و رابط ساخته نشده‌اند؛ **هیچ محاسبه‌ای آن را مصرف نمی‌کند** (G-09 در `CODE_SYSTEM_GAP_REGISTER.md`) |
+| طراحی فولاد (`design/steel/`) | **بنیاد ماژول کشش (Stage 2) پیاده‌سازی شد؛ هیچ فرمولی فعال نیست؛ موتور ظرفیت تولیدی وجود ندارد** | گیت محاسبه و رابط ظرفیت وجود دارند. ماژول کشش (`tension.py`) فقط از طریق دروازه اجرا می‌شود و بدون فرمول Verified هرگز عدد یا حکم کفایت نمی‌دهد (وضعیت NOT_VERIFIABLE). تست‌شده فقط در سطح قرارداد و دروازه؛ آزمون یکپارچه با فرمول آیین‌نامه‌ای وجود ندارد |
+| طراحی بتن | **وجود ندارد** | هیچ کد طراحی بتن در `src/` نیست |
+| فونداسیون، شمع، دال، پوسته، اتصالات، گزارش DCR، نقشه | شروع نشده | ROADMAP.md |
+| منابع آیین‌نامه‌ای رسمی | **تأییدنشده** | هیچ منبعی `Verified` نیست؛ هیچ عدد یا فرمول آیین‌نامه‌ای در محاسبه وارد نشده است (`CODE_SOURCES.md`) |
+| رابط Tkinter قدیمی (دوبعدی) و تست‌های آن | در CI لینوکسی با `python3-tk` اجرا می‌شود | در sandbox لینوکسی بدون tkinter اجرا نشدند؛ اعتبارسنجی Windows هنوز کامل نیست |
+| اعتبارسنجی Windows (نصاب، نصب، اجرا، حذف) | **کامل نیست** | تا workflow ویندوز در GitHub Actions با موفقیت اجرا نشود، هیچ اعتبارسنجی Windows ادعا نمی‌شود |
+
+## نیازمندی‌ها
+
+نسخهٔ Python تأییدشده: **3.12** (در CI و در بسته‌بندی).
+
+| بخش | نیاز | نحوه نصب |
+|---|---|---|
+| هستهٔ موتور تحلیل (`fem/`، `model/`، `services/` ساخت مدل و تحلیل) | **هیچ وابستگی خارجی اجباری ندارد**؛ فقط کتابخانهٔ استاندارد Python (`requirements.txt` خالی است) | — |
+| رابط پیش‌فرض دسکتاپ (سه‌بعدی، PySide6) | PySide6-Essentials 6.7.3 | `requirements-gui.txt` |
+| گزارش PDF و متن فارسی | ReportLab 4.2.0 به‌همراه pillow 13.0.0، arabic-reshaper 3.0.0 و python-bidi 0.4.2 | `requirements-gui.txt` |
+| رابط قدیمی دوبعدی (`--legacy-2d`) | Tkinter (در ویندوز همراه Python؛ در لینوکس بستهٔ `python3-tk`) | همراه سیستم |
+| تست‌های کامل | همهٔ بالا به‌علاوهٔ pypdf | `requirements-test.txt` |
+| نصاب ویندوز (`STRUCTPIN-Setup`) | **کاربر نهایی نیازی به نصب Python ندارد**؛ زمان اجرا (Python، PySide6، ReportLab، فونت DejaVu و متن‌های مجوز) داخل بسته است | ساخت با `packaging/build.py` |
+
+- هدف توسعه: Windows 10، Intel Core i5، ۴ GB RAM
+
+## اجرای برنامه
+
+رابط پیش‌فرض، رابط سه‌بعدی PySide6 است. نصب وابستگی گرافیکی (یک‌بار):
+
+```powershell
+python -m venv .venv
+.venv\Scripts\pip install -r requirements-gui.txt
+```
+
+از ریشهٔ مخزن (پوشه‌ای که `src/` در آن است):
+
+```powershell
+$env:PYTHONPATH = "src"
+python -m structpin                 # رابط سه‌بعدی PySide6 (پیش‌فرض)
+python -m structpin --legacy-2d     # رابط قدیمی دوبعدی Tkinter (نیاز به tkinter)
+```
+
+`import` این بسته پنجره‌ای نمی‌سازد؛ برنامه فقط با اجرای مستقیم شروع می‌شود.
+
+کنترل‌های نمای سه‌بعدی: کشیدن با دکمهٔ چپ = چرخش، کشیدن با دکمهٔ راست = جابه‌جایی، چرخ ماوس = بزرگ‌نمایی، کلیک = انتخاب گره یا عضو. حالت‌های «افزودن گره» و «افزودن عضو» از نوار ابزار. Delete = حذف انتخاب.
+
+## اجرای تست‌ها
+
+```powershell
+$env:PYTHONPATH = "src"
+python -m unittest discover -s tests -v
+```
+
+دستور کامل CI (با پایتون مجازی که `--system-site-packages` دارد، یعنی همان Python سیستم):
+
+```bash
+PYTHONPATH=src PYTHONUTF8=1 PYTHONIOENCODING=utf-8 QT_QPA_PLATFORM=offscreen \
+  .venv/bin/python -m unittest discover -s tests -v
+```
+
+روش کامل و خروجی واقعی در **`TESTING.md`** آمده است. آخرین اجرای کامل ثبت‌شده (۲۰۲۶-۱۲-۱۳، CI-venv با tkinter، PySide6 و Xvfb، به‌صورت partition):
+**۲۱۲۶ اجرا؛ ۰ FAIL؛ ۰ ERROR؛ ۷ skip عمدی؛ ۲۱۱۹ موفق.** اجرای قبلی (۲۰۲۶-۱۲-۱۱، sandbox بدون Tkinter) نیز در `TESTING.md` ثبت است:
+**۱۹۸۹ تست اجرا؛ ۱۹۱۵ موفق (محاسبه‌شده)؛ ۶ FAIL؛ ۴ ERROR؛ ۶۴ skip.**
+۶ FAIL و ۴ ERROR این اجرا **به‌خاطر نبود `tkinter` در sandbox لینوکسی** رخ داده‌اند، نه به‌خاطر خطای محاسباتی؛ این اجرا روی Windows انجام نشده است. اجرای کامل در CI لینوکسی با `python3-tk` و PySide6 انجام می‌شود؛ نتیجهٔ آن در تب Actions مخزن دیده می‌شود.
+
+## ساختار مخزن
+
+| مسیر | محتوا |
+|---|---|
+| `src/structpin/fem/` | موتورهای تحلیل: Frame2D، Frame3D (`frame3d*.py`)، حل‌گرهای متراکم و پراکنده (`linalg.py`، `sparse_linalg.py`) |
+| `src/structpin/model/` | مدل‌های داده: `structural_model.py` (2D)، `space_model.py` (3D) |
+| `src/structpin/services/` | ساخت مدل، تحلیل، ترکیب بار سه‌بعدی، اعتبارسنجی گزارش، ذخیره/بارگذاری |
+| `src/structpin/codes/` | زیرساخت آیین‌نامه: چرخهٔ عمر، تأیید، رکوردها، رجیستری، پین پروژه (ناقص؛ بدون مصرف‌کنندهٔ محاسباتی) |
+| `src/structpin/design/steel/` | ساختار مصالح، مقاطع، گیت محاسبه و رابط ظرفیت (بدون موتور ظرفیت) |
+| `src/structpin/ui/` | رابط قدیمی Tkinter (دوبعدی، `--legacy-2d`) |
+| `src/structpin/gui/` | رابط پیش‌فرض PySide6 (سه‌بعدی): نما، پنل‌ها، نمودارها، فولاد |
+| `src/structpin/reporting/` | گزارش مهندسی PDF (ReportLab، فونت DejaVu، متن فارسی) |
+| `src/structpin/services/` | ساخت مدل، تحلیل، ترکیب بار، پوشش نیاز، طراحی فولاد، تبادل مدل JSON/CSV، گزارش |
+| `packaging/` | ساخت بستهٔ ویندوز: PyInstaller، بررسی بسته و مجوزها |
+| `src/structpin/space3d/` | موتور سه‌بعدی قدیمی و موازی؛ استفاده نمی‌شود؛ تصمیم حذف یا ادغام هنوز گرفته نشده است |
+| `tests/` | ۹۵ فایل `test_*.py`؛ آزمون‌های PySide6 و PDF فقط وقتی `requirements-test.txt` نصب باشد اجرا می‌شوند (در CI هیچ‌کدام به‌صورت خاموش رد نمی‌شود) |
+| `installer/` | اسکریپت Inno Setup (`STRUCTPIN.iss`، نصب برای کاربر جاری) |
+| `.github/workflows/` | `tests.yml` (Ubuntu 24.04، Python 3.12 سیستمی، تست کامل با Tkinter و PySide6؛ روی push و pull_request به `main`)، `windows-build.yml` (Windows: تست کامل، PyInstaller، نصاب، نصب بی‌صدا، خودآزمایی و حذف؛ روی push و pull_request به `main` و اجرای دستی) |
+
+## مستندات
+
+- `ROADMAP.md`: نقشهٔ راه و ترتیب فازها
+- `ARCHITECTURE.md`: معماری لایه‌ای
+- `DEVELOPMENT_STATUS.md`: تاریخچهٔ کار و وضعیت هر مرحله
+- `TESTING.md`: روش اجرای تست‌ها و نتایج واقعی
+- `ENGINEERING_VALIDATION.md`: مراجع اعتبارسنجی مهندسی و محدودیت‌های آن‌ها
+- `KNOWN_LIMITATIONS.md`: محدودیت‌های شناخته‌شده
+- `CODE_SOURCES.md`: وضعیت منابع آیین‌نامه‌ای (همه نامشخص یا Lead؛ هیچ‌کدام Verified نیست)
+- `CODE_SYSTEM_GAP_REGISTER.md`: شکاف‌های زیرساخت آیین‌نامه (G-xx) با وضعیت هر مورد
+- `CHANGELOG.md`: تغییرات
+- `THIRD_PARTY_LICENSES.md`: وابستگی‌ها و مجوزها
+- `STRUCTPIN_HANDOFF.md`: سند انتقال بین گفت‌وگوها
+
+## محدودیت‌های مهم
+
+- واگرد و بازگرد (Ctrl+Z / Ctrl+Y) فقط برای تغییرات تعریف مدل است؛ ساختن، باز کردن یا واردسازی پروژه تاریخچه را پاک می‌کند و حداکثر ۱۰۰ گام نگه داشته می‌شود.
+- رابط پیش‌فرض (PySide6) تحلیل ایستای سه‌بعدی را اجرا می‌کند؛ رابط قدیمی Tkinter فقط دوبعدی است. تحلیل مودال، طیفی، تاریخچهٔ زمانی و P-Delta در رابط گرافیکی هنوز نمایش داده نمی‌شوند.
+- هیچ ضابطهٔ آیین‌نامه‌ای (مبحث ششم، مبحث دهم، استاندارد ۲۸۰۰، AISC، Eurocode) هنوز پیاده‌سازی یا تأیید نشده است.
+- طراحی فولاد و بتن هنوز موتور محاسباتی ندارند.
+- زمان و حافظهٔ مدل‌های بزرگ هنوز روی ماشین هدف اندازه‌گیری نشده است.
+- جزئیات کامل در `KNOWN_LIMITATIONS.md` و `ENGINEERING_VALIDATION.md` آمده است.
+
+## نصاب ویندوز
+
+`.github/workflows/windows-build.yml` روی Windows تست‌های کامل را اجرا می‌کند، `STRUCTPIN.exe` را با PyInstaller می‌سازد، نصاب `STRUCTPIN-Setup-<نسخه>.exe` را با Inno Setup می‌سازد، آن را بی‌صدا نصب و برنامهٔ نصب‌شده را خودآزمایی و سپس حذف می‌کند، و artifact را آپلود می‌کند.
+
+**وضعیت:** این workflow هنوز روی GitHub Actions با موفقیت اجرا نشده است. تا آن زمان هیچ اعتبارسنجی Windows (ساخت، نصاب، اجرای نصب‌شده، حذف) ادعا نمی‌شود.

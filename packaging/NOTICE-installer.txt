@@ -1,0 +1,10 @@
+﻿STRUCTPIN — نصاب
+
+این نصاب برنامهٔ STRUCTPIN را با همهٔ اجزای لازم (Python و PySide6 و ReportLab و فونت DejaVu) نصب می‌کند.
+برای نصب نیازی به نصب Python نیست.
+
+اجزای شخص ثالث و متن کامل مجوزهای آن‌ها (LGPL-3.0 برای PySide6 و python-bidi، BSD برای ReportLab،
+MIT برای arabic-reshaper و pillow، مجوز Bitstream Vera برای فونت DejaVu) در پوشهٔ برنامه در مسیر
+structpin\assets\licenses قرار دارند. فهرست کامل در فایل NOTICE.txt همان پوشه آمده است.
+
+ادامهٔ نصب به معنای پذیرش شرایط مجوز هر جزء شخص ثالث است، که هر کدام متن مجوز خود را دارند.

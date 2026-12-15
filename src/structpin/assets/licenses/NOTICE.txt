@@ -1,0 +1,30 @@
+STRUCTPIN — اطلاعیهٔ اجزای شخص ثالث (Third-party notices)
+=========================================================
+
+این فایل فهرست اجزای شخص ثالث همراه برنامه و محل متن کامل مجوز هر یک را ثبت می‌کند.
+فهرست کامل با جزئیات مبدأ و هش در MANIFEST.json است.
+
+اجزا و مجوزها
+-------------
+1. PySide6 و shiboken6 (نسخهٔ 6.7.3) — LGPL-3.0 (انتخاب‌شده از میان LGPL-3.0، GPL-3.0 و مجوز تجاری Qt).
+   متن LGPL-3.0: LGPL-3.0.txt
+   کتابخانه‌های Qt همراه PySide6 نیز تحت LGPL-3.0 توزیع می‌شوند؛ متن کامل مجوز Qt در بستهٔ PyPI همراه نیست.
+2. python-bidi (نسخهٔ 0.4.2) — LGPL-3.0: python-bidi-COPYING.LESSER.txt و python-bidi-COPYING.txt
+3. reportlab (نسخهٔ 4.2.0) — BSD: reportlab-LICENSE.txt
+4. arabic-reshaper (نسخهٔ 3.0.0) — MIT: arabic-reshaper-LICENSE.txt
+5. pillow (نسخهٔ 13.0.0) — MIT-CMU: pillow-LICENSE.txt
+6. فونت DejaVu Sans و DejaVu Sans Bold — مجوز Bitstream Vera: DejaVu-FONTS-LICENSE.txt
+7. Python runtime (توسط PyInstaller همراه بسته شده) — PSF License؛ نسخهٔ دقیق در برنامه نوشته شده است.
+8. PyInstaller 6.10.0 (ابزار ساخت؛ bootloader در بسته) — GPL-2.0-or-later با استثنای Bootloader (متن: PyInstaller-COPYING.txt). استثنا اجازهٔ توزیع bootloader با برنامه‌های غیر آزاد را می‌دهد.
+
+تعهدات LGPL (خلاصه، نه مشاورهٔ حقوقی)
+---------------------------------------
+- متن LGPL-3.0 همراه برنامه است؛ کتابخانه‌های LGPL در پوشهٔ برنامه به‌صورت فایل‌های جدا (DLL/PYD/PYD) قرار دارند.
+- کاربر می‌تواند این کتابخانه‌ها را با نسخهٔ سازگار جایگزین کند؛ ساختار بسته این جایگزینی را ممکن نگه می‌دارد.
+- منبع PySide6 و Qt: https://pypi.org/project/PySide6/ و https://www.qt.io/ . منبع python-bidi: https://pypi.org/project/python-bidi/ .
+- اگر نسخهٔ تغییریافته‌ای از کتابخانه‌های LGPL توزیع شود، منبع آن باید در دسترس باشد.
+
+تضمین
+------
+این نرم‌افزار و اجزای آن بدون هیچ تضمینی ارائه می‌شوند؛ محدودیت‌های محاسباتی در KNOWN_LIMITATIONS.md ثبت شده‌اند.
+هیچ ضابطهٔ آیین‌نامه‌ای در این بسته اجرا یا تأیید نمی‌شود.

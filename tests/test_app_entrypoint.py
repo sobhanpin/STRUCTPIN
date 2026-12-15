@@ -164,7 +164,7 @@ def _run_cli(mode: str = "") -> tuple:
         env["STRUCTPIN_TEST_MODE"] = mode
         try:
             result = subprocess.run(
-                [sys.executable, "-m", "structpin"],
+                [sys.executable, "-m", "structpin", "--legacy-2d"],
                 capture_output=True,
                 text=True,
                 env=env,
@@ -247,7 +247,7 @@ class AppMainDelegationTest(unittest.TestCase):
         result = _run_child(_script(
             """
             import structpin.app
-            structpin.app.main()
+            structpin.app.main(["--legacy-2d"])
             _report(True)
             """
         ))
@@ -278,7 +278,7 @@ class ErrorPropagationTest(unittest.TestCase):
             _mw.main = _boom
 
             import structpin.app
-            structpin.app.main()
+            structpin.app.main(["--legacy-2d"])
             """
         ))
         self.assertNotEqual(result.returncode, 0)

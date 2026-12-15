@@ -1,0 +1,8 @@
+# وابستگی‌های رابط گرافیکی (اختیاری؛ فقط برای اجرای رابط PySide6)
+# مجوز: LGPLv3 (گزینهٔ تجاری نیز وجود دارد). جزئیات در THIRD_PARTY_LICENSES.md
+PySide6-Essentials==6.7.3
+# گزارش PDF و شکل‌دهی متن فارسی (مجوزها در THIRD_PARTY_LICENSES.md)
+reportlab==4.2.0
+pillow==13.0.0
+arabic-reshaper==3.0.0
+python-bidi==0.4.2
