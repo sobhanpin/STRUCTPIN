@@ -68,6 +68,17 @@ class ConcreteSectionAnalysisServiceTests(unittest.TestCase):
         self.assertIn("منحنی لنگر–انحنا", output)
         self.assertIn("Mx (kN·m)", output)
 
+    def test_invalid_moment_curvature_series_does_not_discard_base_equilibrium(self):
+        report = analyze_concrete_section(
+            self.project(),
+            "C1",
+            moment_curvatures=(10.0,),
+            subdivisions=2,
+        )
+        self.assertIsNone(report.moment_curvature)
+        self.assertTrue(report.moment_curvature_error)
+        self.assertEqual(report.solution.status, "MECHANICS_ONLY_NOT_DESIGN_CAPACITY")
+
     def test_markdown_report_contains_mechanics_mesh_and_governance_limits(self):
         report = analyze_concrete_section(self.project(reinforced=True), "C1")
         text = concrete_section_report_text(report)

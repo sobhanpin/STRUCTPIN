@@ -166,9 +166,12 @@ def analyze_concrete_section(
             upper_strain = min(law.points[-1][0] for law in laws)
             if not lower_strain < upper_strain:
                 raise ValueError("بازهٔ مشترک کرنش قوانین بتن و فولاد وجود ندارد")
+            curvature_values = tuple(moment_curvatures)
+            if not curvature_values or len(curvature_values) > 101:
+                raise ValueError("تعداد انحناهای منحنی باید بین ۱ تا ۱۰۱ باشد")
             moment_curve = trace_moment_curvature(
                 fiber_section,
-                tuple(moment_curvatures),
+                curvature_values,
                 axis=moment_curvature_axis,
                 target_axial_force_N=target_axial_force_N,
                 axial_strain_bounds=(lower_strain, upper_strain),
