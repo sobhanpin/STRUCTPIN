@@ -5,6 +5,7 @@ import math
 import unittest
 
 from structpin.services.space_project import SpaceProject, SpaceProjectError
+from structpin.canonical_json import sha256_text, strict_json
 from structpin.services.steel_design import (
     FAIL, LIMIT_STATES, NOT_VERIFIABLE, PASS, _finite_positive_calculation, design_member, evaluate_check, steel_member_report_text, elastic_buckling_reference, correlated_mechanics_reference,
 )
@@ -42,6 +43,16 @@ class RecordValidationTest(unittest.TestCase):
         codes = {i.code for i in p.validate() if i.severity == "warning"}
         self.assertIn("steel_unverified_section", codes)
         self.assertIn("steel_unverified_material", codes)
+
+    def test_unhashable_member_section_and_material_identifiers_are_rejected_cleanly(self):
+        project = cantilever()
+        for kwargs in (
+            {"section": []},
+            {"material": []},
+        ):
+            with self.subTest(kwargs=kwargs):
+                with self.assertRaises(SpaceProjectError):
+                    record(project, **kwargs)
 
     def test_unknown_section_or_material_is_refused_on_entry(self):
         p = cantilever()
@@ -192,6 +203,17 @@ class RecordPersistenceTest(unittest.TestCase):
         data["definition"].pop("steel_members", None)
         q = SpaceProject.from_dict(data)
         self.assertEqual(q.steel_members, {})
+
+    def test_malformed_persisted_steel_record_is_rejected_with_project_error(self):
+        project = cantilever()
+        record(project)
+        for malformed in (None, {"section": "S1"}):
+            with self.subTest(malformed=malformed):
+                data = project.to_dict()
+                data["definition"]["steel_members"]["M1"] = malformed
+                data["digest"] = sha256_text(strict_json(data["definition"]))
+                with self.assertRaises(SpaceProjectError):
+                    SpaceProject.from_dict(data)
 
     def test_tampered_record_is_refused_on_open(self):
         p = cantilever()
