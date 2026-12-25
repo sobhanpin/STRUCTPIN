@@ -40,11 +40,14 @@ class ReinforcingBar:
 
     @property
     def area(self):
-        return math.pi * self.diameter ** _TWO / _FOUR
+        squared = _finite(self.diameter * self.diameter, "مربع قطر میلگرد")
+        return _finite(math.pi * squared / _FOUR, "مساحت میلگرد")
 
     @property
     def centroidal_inertia(self):
-        value = math.pi * self.diameter ** _FOUR / _SIXTY_FOUR
+        squared = _finite(self.diameter * self.diameter, "مربع قطر میلگرد")
+        fourth_power = _finite(squared * squared, "توان چهارم قطر میلگرد")
+        value = _finite(math.pi * fourth_power / _SIXTY_FOUR, "ممان اینرسی مرکزی میلگرد")
         return value, value
 
 
@@ -129,7 +132,15 @@ class RectangularConcreteSection:
         ixx -= concrete_area * (concrete_y - gross_y) ** _TWO
         iyy -= concrete_area * (concrete_x - gross_x) ** _TWO
         ixy -= concrete_area * (concrete_x - gross_x) * (concrete_y - gross_y)
-        return SectionGeometry(
+        values = (
             concrete_area, concrete_x, concrete_y, ixx, iyy, ixy,
             steel_area, steel_x, steel_y, steel_ixx, steel_iyy, steel_ixy,
         )
+        names = (
+            "مساحت بتن", "مختصات مرکز بتن x", "مختصات مرکز بتن y",
+            "ممان اینرسی بتن حول x", "ممان اینرسی بتن حول y", "ممان حاصل‌ضرب بتن",
+            "مساحت فولاد", "مختصات مرکز فولاد x", "مختصات مرکز فولاد y",
+            "ممان اینرسی فولاد حول x", "ممان اینرسی فولاد حول y", "ممان حاصل‌ضرب فولاد",
+        )
+        checked = tuple(_finite(value, name) for value, name in zip(values, names))
+        return SectionGeometry(*checked)

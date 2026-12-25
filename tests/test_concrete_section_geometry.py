@@ -65,6 +65,18 @@ class ConcreteSectionGeometryTests(unittest.TestCase):
         self.assertAlmostEqual(result.steel_ixx, bar_inertia)
         self.assertAlmostEqual(result.steel_iyy, bar_inertia)
 
+    def test_overflowing_bar_area_and_inertia_are_rejected(self):
+        bar = ReinforcingBar(0.0, 0.0, 1e100)
+        with self.assertRaises(ValueError):
+            _ = bar.area
+        with self.assertRaises(ValueError):
+            _ = bar.centroidal_inertia
+
+    def test_overflowing_section_geometry_is_rejected(self):
+        section = RectangularConcreteSection(1e200, 1e200)
+        with self.assertRaises(ValueError):
+            section.geometry()
+
     def test_bar_contact_with_boundary_is_allowed(self):
         result = RectangularConcreteSection(
             0.3, 0.5, (ReinforcingBar(0.01, 0.01, 0.02),)

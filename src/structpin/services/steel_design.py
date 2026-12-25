@@ -58,6 +58,8 @@ def evaluate_check(demand, capacity):
     """
     if demand is None:
         return NOT_VERIFIABLE, None
+    if demand is None:
+        return NOT_VERIFIABLE, None
     if (isinstance(demand, bool) or not isinstance(demand, (int, float))
             or not math.isfinite(demand) or demand < 0.0):
         raise ValueError("تقاضا باید عدد متناهی و غیرمنفی باشد")
