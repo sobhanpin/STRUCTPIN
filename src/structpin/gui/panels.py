@@ -660,7 +660,7 @@ class SteelPanel(QWidget):
         layout.addWidget(self.reasons)
         self.mechanics_table = _table([
             "نتیجه", "x (m)", "حد", "N/A (MPa)", "|My|/Sy (MPa)",
-            "|Mz|/Sz (MPa)", "کران تنش نرمال (MPa)", "برش میانگین (MPa)",
+            "|Mz|/Sz (MPa)", "کران تنش نرمال (MPa)", "برش میانگین (MPa)", "نرخ پیچش (rad/m)",
         ])
         layout.addWidget(self.mechanics_table)
         self.export_report_button = QPushButton("ذخیرهٔ گزارش عضو فولادی (PDF / Markdown)")
@@ -813,7 +813,7 @@ class SteelPanel(QWidget):
                 state["result"], f"{state['x']:.6g}", state["side"],
                 fmt(state["axial_average_Pa"]), fmt(state["flexural_y_abs_Pa"]),
                 fmt(state["flexural_z_abs_Pa"]), fmt(state["normal_abs_upper_bound_Pa"]),
-                fmt(state["average_resultant_shear_Pa"]),
+                fmt(state["average_resultant_shear_Pa"]), f"{state['twist_rate_rad_per_m']:.6g}",
             ))
         _fill(self.mechanics_table, mechanics_rows)
 
