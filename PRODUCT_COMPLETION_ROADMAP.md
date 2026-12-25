@@ -422,3 +422,10 @@
 - Corrupted or incomplete section/material dictionaries are reported as steel-design errors instead of allowing an apparently complete member report with missing mechanical references. The general structural analysis validation remains warning-oriented for steel-record issues, preserving the separation between analysis and design readiness.
 - Regression cases cover zero, negative, missing, non-finite and out-of-range property values. Tests have not been executed.
 - These are input-integrity requirements only; they do not supply steel strengths, section classifications, buckling resistances, or code capacities.
+
+
+### ممیزی یکپارچگی رکوردهای اتصال فولادی در اعتبارسنجی پروژه — ۲۰۲۶-۱۲-۲۶
+- ممیزی نشان داد مسیر اعتبارسنجی پروژه برای رکوردهای اتصال فولادی فرض می‌کرد هر مقدار یک دیکشنری معتبر است؛ یک رکورد خراب‌شده در حافظه می‌توانست اعتبارسنجی کل پروژه را با AttributeError متوقف کند. همچنین ساختار/دیجست هندسه در این مسیر دوباره بررسی نمی‌شد.
+- اکنون هر رکورد اتصال پیش از بررسی ارجاع عضو و مقطع از مسیر بازسازی سخت‌گیرانهٔ هندسه و کنترل دیجست عبور می‌کند؛ رکورد غیرنگاشت، ناقص، دستکاری‌شده یا دارای دیجست نامعتبر به خطای دامنه‌دار steel_connection_invalid_record تبدیل می‌شود و اعتبارسنجی سایر بخش‌های پروژه ادامه می‌یابد.
+- دو آزمون رگرسیون برای رکورد غیرنگاشت و دیجست دستکاری‌شده افزوده شد. آزمون‌ها اجرا نشده‌اند؛ CI لینوکس/ویندوز نیز طبق برنامهٔ تجمیع مراحل اجرا نشده است.
+- این اصلاح صرفاً یکپارچگی ورودی و پایداری ممیزی را بهبود می‌دهد؛ هیچ ظرفیت اتصال یا حکم طراحی آیین‌نامه‌ای فعال نمی‌شود.
