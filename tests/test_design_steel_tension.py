@@ -240,6 +240,23 @@ class ProvenanceEnforcementTest(_FullFixture):
         with self.assertRaises(NotVerified):
             verify_tension_report(dataclasses.replace(unverified, verdict=VERDICT_WITHIN))
 
+    def test_unsealed_report_cannot_expose_a_computed_capacity_component(self):
+        component = TensionComponent(GROSS_YIELDING, STATUS_COMPUTED, 123.0, "[تست] فرمول", CLAUSE, ())
+        report = assemble_report(
+            member_id="M-T", code_id=CODE, edition_id=EID, method=METHOD,
+            date_basis="2030-06-01", limit_states=(GROSS_YIELDING,),
+            components=(component,), demand_N=10.0,
+        )
+        self.assertEqual(report.verdict, VERDICT_NOT_VERIFIABLE)
+        with self.assertRaises(NotVerified):
+            verify_tension_report(report)
+
+    def test_unsealed_report_cannot_expose_a_forged_governing_capacity(self):
+        report = _run(*self._unverified_args())
+        forged = dataclasses.replace(report, governing_capacity_N=1.0, dcr=0.1)
+        with self.assertRaises(NotVerified):
+            verify_tension_report(forged)
+
     def _unverified_args(self):
         reg, policy = _registry(formulas=())
         ctx = _context(reg, policy)
