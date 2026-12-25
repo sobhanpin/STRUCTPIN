@@ -92,5 +92,52 @@ class ElasticBoltGroupMechanicsTests(unittest.TestCase):
                     analyze_elastic_bolt_group(geometry, shear_x_N=value)
 
 
+
+
+    def test_axial_force_is_shared_equally_without_moment(self):
+        geometry = bolt_geometry(((0.0, 0.0), (0.1, 0.0)))
+        from structpin.design.steel.bolt_group_mechanics import analyze_elastic_bolt_group_axial
+        result = analyze_elastic_bolt_group_axial(geometry, axial_force_N=20000.0)
+        self.assertEqual([bolt.axial_force_N for bolt in result.bolt_forces], [10000.0, 10000.0])
+        self.assertAlmostEqual(result.recovered_axial_force_N, 20000.0)
+
+    def test_biaxial_moments_and_axial_force_satisfy_equilibrium(self):
+        geometry = bolt_geometry(((-0.05, -0.05), (0.05, -0.05),
+                                  (-0.05, 0.05), (0.05, 0.05)))
+        from structpin.design.steel.bolt_group_mechanics import analyze_elastic_bolt_group_axial
+        result = analyze_elastic_bolt_group_axial(
+            geometry, axial_force_N=40000.0, moment_x_Nm=1000.0, moment_y_Nm=-500.0,
+        )
+        self.assertAlmostEqual(result.recovered_axial_force_N, 40000.0)
+        self.assertAlmostEqual(result.recovered_moment_x_Nm, 1000.0)
+        self.assertAlmostEqual(result.recovered_moment_y_Nm, -500.0)
+
+    def test_axial_group_force_distribution_is_translation_invariant(self):
+        first = bolt_geometry(((-0.05, -0.05), (0.05, -0.05),
+                               (-0.05, 0.05), (0.05, 0.05)))
+        shifted = bolt_geometry(((9.95, -3.05), (10.05, -3.05),
+                                 (9.95, -2.95), (10.05, -2.95)))
+        from structpin.design.steel.bolt_group_mechanics import analyze_elastic_bolt_group_axial
+        a = analyze_elastic_bolt_group_axial(first, axial_force_N=10000.0,
+                                             moment_x_Nm=250.0, moment_y_Nm=100.0)
+        b = analyze_elastic_bolt_group_axial(shifted, axial_force_N=10000.0,
+                                             moment_x_Nm=250.0, moment_y_Nm=100.0)
+        for left, right in zip(a.bolt_forces, b.bolt_forces):
+            self.assertAlmostEqual(left.axial_force_N, right.axial_force_N)
+
+    def test_collinear_group_cannot_resist_biaxial_moments(self):
+        geometry = bolt_geometry(((-0.1, 0.0), (0.0, 0.0), (0.1, 0.0)))
+        from structpin.design.steel.bolt_group_mechanics import analyze_elastic_bolt_group_axial
+        with self.assertRaises(ValueError):
+            analyze_elastic_bolt_group_axial(geometry, moment_x_Nm=100.0, moment_y_Nm=100.0)
+
+    def test_axial_solver_rejects_unrepresentable_loads(self):
+        geometry = bolt_geometry(((-0.05, -0.05), (0.05, -0.05),
+                                  (-0.05, 0.05), (0.05, 0.05)))
+        from structpin.design.steel.bolt_group_mechanics import analyze_elastic_bolt_group_axial
+        with self.assertRaises(ValueError):
+            analyze_elastic_bolt_group_axial(geometry, axial_force_N=10**1000)
+
+
 if __name__ == "__main__":
     unittest.main()
