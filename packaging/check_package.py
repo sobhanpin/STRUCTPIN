@@ -56,7 +56,7 @@ def run_selftest(dist_dir):
     with tempfile.TemporaryDirectory() as tmp:
         report = pathlib.Path(tmp) / "selftest.json"
         env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
-        proc = subprocess.run([str(exe), "--selftest", "--selftest-report", str(report)],
+        proc = subprocess.run([str(exe), "--selftest", "--no-gui", "--selftest-report", str(report)],
                               capture_output=True, text=True, timeout=600, env=env, cwd=str(dist_dir))
         if not report.is_file():
             return None, [f"خودآزمایی گزارشی ننوشت (کد خروج {proc.returncode}): {proc.stderr[-500:]}"]

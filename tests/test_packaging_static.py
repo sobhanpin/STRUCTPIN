@@ -97,6 +97,14 @@ class PackagingFilesTest(unittest.TestCase):
         self.assertIn(f'#define MyAppVersion "{version}"', iss)
 
 
+    def test_packaged_selftest_is_headless_and_gui_launch_is_checked_separately(self):
+        checker = (ROOT / "packaging" / "check_package.py").read_text(encoding="utf-8")
+        workflow = (ROOT / ".github" / "workflows" / "windows-build.yml").read_text(encoding="utf-8")
+        self.assertIn('"--no-gui"', checker)
+        self.assertIn('Start-Process -FilePath $exe -PassThru', workflow)
+        self.assertIn('Start-Sleep -Seconds 15', workflow)
+
+
 class WindowsWorkflowTest(unittest.TestCase):
 
     def setUp(self):
