@@ -111,6 +111,18 @@ class SteelGuiTest(unittest.TestCase):
         self.assertEqual(table.rowCount(), 0)
         self.assertFalse(self.w.steel_panel.export_report_button.isEnabled())
 
+    def test_correlated_mechanics_table_is_visible_and_cleared_on_input_edit(self):
+        self._save_record(section_modulus_y=2e-4, section_modulus_z=3e-4)
+        table = self.w.steel_panel.mechanics_table
+        self.assertGreater(table.rowCount(), 0)
+        first = [table.item(0, c).text() for c in range(table.columnCount())]
+        self.assertEqual(first[0], "LC1")
+        self.assertNotEqual(first[6], "NOT_PROVIDED")
+        self.assertEqual(table.columnCount(), 9)
+        self.w.steel_panel.section_modulus_y.setValue(2.5e-4)
+        self.assertEqual(table.rowCount(), 0)
+        self.assertFalse(self.w.steel_panel.export_report_button.isEnabled())
+
     def test_demand_capacity_table_never_shows_pass_or_fail_without_official_capacity(self):
         self._save_record()
         rows = self._table_text(self.w.steel_panel.table)
