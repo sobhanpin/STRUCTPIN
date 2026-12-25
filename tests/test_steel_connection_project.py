@@ -113,6 +113,14 @@ class SteelConnectionProjectTests(unittest.TestCase):
         self.assertEqual(len(issues), 1)
         self.assertEqual(issues[0].severity, "error")
 
+    def test_corrupted_connection_collection_is_reported_without_crashing(self):
+        project = make_project()
+        project.steel_connections = None
+        issues = [item for item in project.validate()
+                  if item.code == "steel_connections_invalid_container"]
+        self.assertEqual(len(issues), 1)
+        self.assertEqual(issues[0].severity, "error")
+
 
 if __name__ == "__main__":
     unittest.main()
