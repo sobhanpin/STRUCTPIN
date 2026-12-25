@@ -36,6 +36,16 @@ class EnvelopeValuesTest(unittest.TestCase):
         self.assertAlmostEqual(env.values["Vz_max_abs"]["value"], 2000.0 * L / 2, delta=1e-6)
         self.assertEqual(env.values["Vz_max_abs"]["case"], "LC2")
 
+    def test_torsion_demand_is_enveloped_with_governing_case_and_station(self):
+        p = two_cases()
+        p.add_load_case("TORSION")
+        p.add_nodal_load("TORSION", "B", mx=1250.0)
+        p.analyze()
+        env = member_envelope(p, "M1")
+        self.assertAlmostEqual(env.values["T_max_abs"]["value"], 1250.0, delta=1e-6)
+        self.assertEqual(env.values["T_max_abs"]["case"], "TORSION")
+        self.assertAlmostEqual(env.values["T_max_abs"]["x"], L, delta=1e-9)
+
     def test_axial_extremes_are_zero_for_pure_bending(self):
         p = two_cases()
         p.analyze()
