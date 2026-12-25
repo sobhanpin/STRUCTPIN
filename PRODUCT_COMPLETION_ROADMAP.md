@@ -407,3 +407,11 @@
 - `correlated_mechanics_reference` now validates that the requested member exists before indexing the model, returning the domain-specific `SpaceProjectError` instead of leaking a raw `KeyError` for non-empty force-state input.
 - Added a regression case for a missing member with a structurally valid force-state record. Empty force-state sequences remain a no-op and do not require a member lookup.
 - No design capacity or code compliance status is enabled; tests remain unexecuted pending the consolidated stage verification.
+
+
+### Steel member record integrity hardening (2026-12-26)
+- The in-memory steel-record audit now rejects corrupted record containers, missing required keys, malformed section/material identifiers, changed reference axes, non-positive/non-finite effective lengths, non-boolean restraint flags, and invalid optional elastic section moduli. Any such issue is an error for the design gate; it does not prevent the structural analysis model from being analyzed.
+- The project API now validates member/section/material identifiers as bounded non-empty text before dictionary membership checks, avoiding raw `TypeError` for unhashable inputs.
+- Project loading now validates the steel-record container and required fields before reconstruction and converts malformed persisted records into a controlled `SpaceProjectError` rather than leaking `KeyError`/`TypeError`.
+- Regression coverage added for in-memory corruption, malformed identifiers, and malformed persisted records with a recomputed project digest. Tests have not been executed in this batch.
+- This closes a data-integrity gap in the steel design input gate; it does not implement resistance equations or enable code compliance verdicts.
