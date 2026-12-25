@@ -140,6 +140,8 @@ def analyze_steel_connection(
         if assigned_section != geometry.section_id:
             raise ValueError("مقطع هندسهٔ اتصال با مقطع تخصیص‌یافته به عضو یکسان نیست یا تخصیص ندارد")
         geometry_report = validate_connection_geometry(geometry)
+        if geometry_report.status != "raw_consistent":
+            raise ValueError("هندسه برای تحلیل مکانیکی قابل اتکا نیست: " + "؛ ".join(geometry_report.reasons))
         response = analyze_elastic_bolt_group_combined(
             geometry,
             axial_force_N=axial_force_N,
