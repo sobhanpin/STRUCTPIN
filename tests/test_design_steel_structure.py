@@ -93,13 +93,19 @@ class MaterialModelTest(unittest.TestCase):
             g.add("Poisson", _user("Poisson", 0.3))
 
     def test_synthetic_material_value_is_refused_and_missing_values_too(self):
-        g = SteelGrade("[تست] گرید", "[تست] استاندارد")
+        g = SteelGrade("[تست] گرید", "[تست] استاندارد", is_test_data=True)
         g.add("Fy", _synthetic("Fy", 1.0))
         with self.assertRaises(NotVerified):
             g.get("Fy")
         with self.assertRaises(NotVerified):
             g.get("Fu")
 
+    def test_grade_rejects_mixing_synthetic_and_real_properties(self):
+        grade = SteelGrade("[تست] گرید", "[تست] استاندارد", is_test_data=True)
+        grade.add("Fy", _synthetic("Fy", 1.0))
+        with self.assertRaises(ValueError):
+            grade.add("Fu", _user("Fu", 1.0))
+        self.assertNotIn("Fu", grade.properties)
     def test_grade_rejects_official_properties_from_mixed_editions_atomically(self):
         def official_bound(code_id, name):
             reg = CodeRegistry()
