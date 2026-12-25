@@ -631,6 +631,13 @@ class SpaceProject:
         sz = None if section_modulus_z is None else _positive(
             section_modulus_z, "مدول مقطع الاستیک حول z",
         )
+        for flag_name, flag_value in (
+            ("مهار جانبی حول y", lateral_brace_y),
+            ("مهار جانبی حول z", lateral_brace_z),
+            ("قید پیچشی انتهایی", end_torsion_restraint),
+        ):
+            if not isinstance(flag_value, bool):
+                raise SpaceProjectError(f"{flag_name} باید مقدار بولی صریح باشد")
         candidate = {
             "section": section,
             "material": material,
