@@ -70,6 +70,20 @@ class MomentCurvatureEquilibriumTests(unittest.TestCase):
         self.assertAlmostEqual(curve.points[2].response.moment_x, -100000.0, places=6)
         self.assertEqual(curve.status, "MECHANICS_ONLY_NOT_DESIGN_CAPACITY")
 
+    def test_y_axis_curve_uses_second_moment_resultant(self):
+        from structpin.design.concrete.moment_curvature import trace_moment_curvature
+
+        section = FiberSection((
+            Fiber(-0.5, 0.0, 0.01, self.law),
+            Fiber(0.5, 0.0, 0.01, self.law),
+        ))
+        curve = trace_moment_curvature(
+            section, (0.001,), axis="y",
+            axial_strain_bounds=(-0.001, 0.001),
+        )
+        self.assertAlmostEqual(curve.points[0].response.moment_y, 100000.0, places=6)
+        self.assertAlmostEqual(curve.points[0].response.moment_x, 0.0, places=6)
+
     def test_curve_rejects_unknown_axis_and_empty_curvature_list(self):
         from structpin.design.concrete.moment_curvature import trace_moment_curvature
 
