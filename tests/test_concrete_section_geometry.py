@@ -72,5 +72,33 @@ class ConcreteSectionGeometryTests(unittest.TestCase):
         self.assertGreater(result.concrete_area, 0.0)
 
 
+    def test_asymmetric_diagonal_bars_have_independent_product_inertia_signs(self):
+        diameter = 0.02
+        bars = (
+            ReinforcingBar(0.05, 0.05, diameter),
+            ReinforcingBar(0.25, 0.45, diameter),
+        )
+        result = RectangularConcreteSection(0.3, 0.5, bars).geometry()
+
+        bar_area = math.pi * diameter ** 2 / 4.0
+        bar_own_inertia = math.pi * diameter ** 4 / 64.0
+        steel_product = 2.0 * bar_area * 0.1 * 0.2
+        steel_second_x = 2.0 * (bar_own_inertia + bar_area * 0.2 ** 2)
+        steel_second_y = 2.0 * (bar_own_inertia + bar_area * 0.1 ** 2)
+
+        self.assertAlmostEqual(result.steel_ixy, steel_product)
+        self.assertAlmostEqual(result.concrete_ixy, -steel_product)
+        self.assertAlmostEqual(
+            result.steel_ixx + result.concrete_ixx,
+            0.3 * 0.5 ** 3 / 12.0,
+        )
+        self.assertAlmostEqual(
+            result.steel_iyy + result.concrete_iyy,
+            0.5 * 0.3 ** 3 / 12.0,
+        )
+        self.assertAlmostEqual(result.steel_ixx, steel_second_x)
+        self.assertAlmostEqual(result.steel_iyy, steel_second_y)
+
+
 if __name__ == "__main__":
     unittest.main()
