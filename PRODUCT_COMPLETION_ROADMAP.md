@@ -394,3 +394,10 @@
 - خطای ورودی یک مرجع تشخیصی (برای نمونه ثابت پیچشی نامعتبر) نباید تولید کل گزارش عضو را متوقف کند یا سایر مراجع معتبر را حذف کند.
 - محاسبهٔ مراجع مکانیکی اختیاری اکنون مستقل انجام می‌شود؛ خطای دامنه‌دار هر مرجع در `reasons` ثبت و فقط همان مرجع خالی می‌ماند. آزمون رگرسیون برای ثابت پیچشی نامعتبر افزوده شده است.
 - آزمون‌ها و CI اجرا نشده‌اند؛ هیچ ظرفیت یا PASS/FAIL آیین‌نامه‌ای با این تغییر فعال نمی‌شود.
+
+
+### Steel member diagnostics — malformed optional inputs (2026-12-26)
+- The member-report diagnostic boundary now isolates expected malformed-data failures (`ValueError`, `TypeError`, `KeyError`, and `OverflowError`) per optional mechanics reference. A bad diagnostic no longer prevents the remaining report and other valid references from being returned.
+- Regression expectations now require invalid isotropic Poisson ratios and unrepresentable torsional rigidity to leave the report `NOT_VERIFIABLE`, suppress correlated mechanics states, and preserve independent Euler buckling output where valid.
+- This is diagnostic robustness only. It adds no code capacity, resistance equation, verified provision, or PASS/FAIL design result.
+- Full tests and Windows/Linux CI were not run in this development batch; they remain scheduled for the end of the consolidated engineering stage.
