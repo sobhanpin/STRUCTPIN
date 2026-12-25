@@ -443,8 +443,12 @@ def nominal_flexural_stress_reference(project, member_id, demand):
 
 def correlated_mechanics_reference(project, member_id, force_states):
     """Same-station elastic stress references; not a code interaction or capacity check."""
+    if not isinstance(force_states, (tuple, list)):
+        raise SpaceProjectError("حالت‌های نیروی هم‌زمان باید دنباله‌ای از رکوردها باشند")
+    if not force_states:
+        return ()
     record = project.steel_members.get(member_id)
-    if record is None or not force_states:
+    if record is None:
         return ()
     member = project.members[member_id]
     if record["section"] != member["section"]:
@@ -473,8 +477,6 @@ def correlated_mechanics_reference(project, member_id, force_states):
     sz = record.get("section_modulus_z")
     sy = None if sy is None else _finite_positive_calculation(sy, "مدول مقطع حول y")
     sz = None if sz is None else _finite_positive_calculation(sz, "مدول مقطع حول z")
-    if not isinstance(force_states, (tuple, list)):
-        raise SpaceProjectError("حالت‌های نیروی هم‌زمان باید دنباله‌ای از رکوردها باشند")
     output = []
     for index, state in enumerate(force_states):
         if not isinstance(state, dict):
