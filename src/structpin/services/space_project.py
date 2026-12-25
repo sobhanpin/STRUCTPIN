@@ -107,7 +107,42 @@ class SpaceProject:
         self.combinations = {}
         self.steel_members = {}
         self.concrete_sections = {}
+        self.steel_connections = {}
         self.results = {}
+
+    # ---------- اتصالات فولادی ----------
+
+    def add_steel_connection(self, name, geometry, *, replace=False):
+        """Persist a validated, non-test connection geometry tied to project member/section."""
+        _name(name, "اتصال فولادی")
+        if not isinstance(replace, bool):
+            raise SpaceProjectError("پرچم replace باید بولی باشد")
+        if name in self.steel_connections and not replace:
+            raise SpaceProjectError(f"اتصال فولادی {name!r} وجود دارد؛ برای ویرایش از replace=True استفاده کنید")
+        from structpin.design.steel.connection_geometry import (
+            geometry_from_dict, validate_connection_geometry,
+        )
+        try:
+            data = geometry.to_dict() if hasattr(geometry, "to_dict") else geometry
+            validated = geometry_from_dict(data)
+            if validated.member_id not in self.members:
+                raise ValueError(f"عضو {validated.member_id!r} در پروژه وجود ندارد")
+            if validated.section_id not in self.sections:
+                raise ValueError(f"مقطع {validated.section_id!r} در پروژه وجود ندارد")
+            assigned_section = self.members[validated.member_id].get("section")
+            if assigned_section and assigned_section != validated.section_id:
+                raise ValueError("مقطع اتصال با مقطع تخصیص‌یافته به عضو یکسان نیست")
+            if validated.source.is_test_data:
+                raise ValueError("هندسهٔ آزمایشی/مصنوعی قابل ذخیره در پروژهٔ واقعی نیست")
+            validate_connection_geometry(validated)
+        except (TypeError, KeyError, ValueError, OverflowError) as exc:
+            raise SpaceProjectError(f"تعریف اتصال فولادی {name!r} معتبر نیست: {exc}") from exc
+        self.steel_connections[name] = validated.to_dict()
+
+    def remove_steel_connection(self, name):
+        if name not in self.steel_connections:
+            raise SpaceProjectError(f"اتصال فولادی {name!r} وجود ندارد")
+        del self.steel_connections[name]
 
     # ---------- مقاطع بتن و قوانین مصالح کاربر ----------
 
@@ -273,11 +308,23 @@ class SpaceProject:
             raise SpaceProjectError(f"عضو {member_id!r} وجود ندارد")
         if member_id in self.steel_members and not cascade:
             raise SpaceProjectError(f"عضو {member_id!r} رکورد فولاد دارد؛ ابتدا رکورد را حذف کنید یا حذف آبشاری را بپذیرید")
-        self.steel_members.pop(member_id, None)
+        connections = [
+            name for name, record in self.steel_connections.items()
+            if record.get("member_id") == member_id
+        ]
+        if connections and not cascade:
+            raise SpaceProjectError(
+                f"عضو {member_id!r} اتصال فولادی دارد ({', '.join(sorted(connections))})؛ "
+                "ابتدا اتصال را حذف کنید یا حذف آبشاری را بپذیرید"
+            )
         used = [c for c, data in self.cases.items()
                 if any(r[0] == member_id for r in data["udl"] + data["points"])]
         if used and not cascade:
             raise SpaceProjectError(f"عضو {member_id!r} در الگوهای بار {', '.join(sorted(used))} استفاده شده است")
+        # All dependency checks precede mutation, so a refused removal is atomic.
+        self.steel_members.pop(member_id, None)
+        for name in connections:
+            self.steel_connections.pop(name, None)
         for c in used:
             self.cases[c]["udl"] = [r for r in self.cases[c]["udl"] if r[0] != member_id]
             self.cases[c]["points"] = [r for r in self.cases[c]["points"] if r[0] != member_id]
@@ -440,6 +487,20 @@ class SpaceProject:
         # رکورد فولاد داده طراحی است؛ ناهمخوانی آن تحلیل سازه را متوقف نمی‌کند.
         # در فهرست اعتبارسنجی تحلیل به‌صورت هشدار می‌آید؛ گیت طراحی آن را خطا می‌بیند (steel_member_issues).
         issues.extend(Issue("warning", i.code, i.obj, i.message) for i in self.steel_member_issues())
+        for connection_name, geometry in self.steel_connections.items():
+            member_id = geometry.get("member_id")
+            section_id = geometry.get("section_id")
+            if member_id not in self.members:
+                err("steel_connection_missing_member", connection_name,
+                    f"اتصال {connection_name} به عضو ناموجود {member_id!r} ارجاع دارد")
+            elif section_id not in self.sections:
+                err("steel_connection_missing_section", connection_name,
+                    f"اتصال {connection_name} به مقطع ناموجود {section_id!r} ارجاع دارد")
+            else:
+                assigned = self.members[member_id].get("section")
+                if assigned and assigned != section_id:
+                    warn("steel_connection_section_conflict", connection_name,
+                         f"مقطع اتصال {section_id!r} با مقطع تخصیص‌یافتهٔ عضو {assigned!r} متفاوت است")
         clash = set(self.cases) & set(self.combinations)
         for n in sorted(clash):
             err("name_clash", n, f"نام {n!r} هم الگوی بار و هم ترکیب است")
@@ -663,6 +724,10 @@ class SpaceProject:
                 }
                 for name, record in sorted(self.concrete_sections.items())
             }
+        if self.steel_connections:
+            definition["steel_connections"] = {
+                name: dict(record) for name, record in sorted(self.steel_connections.items())
+            }
         return definition
 
     def _core_definition(self):
@@ -759,6 +824,11 @@ class SpaceProject:
                 concrete_law_points=record["concrete_law"],
                 steel_law_points=record.get("steel_law"),
             )
+        steel_connection_definitions = definition.get("steel_connections", {})
+        if not isinstance(steel_connection_definitions, dict):
+            raise SpaceProjectError("بخش اتصالات فولادی در فایل پروژه معتبر نیست")
+        for name, record in steel_connection_definitions.items():
+            project.add_steel_connection(name, record)
         if project.digest() != data["digest"]:
             # An explicitly empty optional v2 section block normalizes to omission.
             if definition.get("concrete_sections") != {} or project.concrete_sections:

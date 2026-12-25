@@ -743,7 +743,6 @@ class ConcretePanel(QWidget):
     saveSection = Signal(str, object)
     removeSection = Signal(str)
     analyzeSection = Signal(str, object)
-    exportReport = Signal(object)
     sectionChanged = Signal(str)
 
     def __init__(self, parent=None):
@@ -818,11 +817,6 @@ class ConcretePanel(QWidget):
         self.report = QLabel("گزارش مکانیکی مقطع هنوز محاسبه نشده است.")
         self.report.setWordWrap(True)
         layout.addWidget(self.report)
-        self.export_report_button = QPushButton("ذخیرهٔ گزارش مقطع (Markdown)")
-        self.export_report_button.setEnabled(False)
-        self.export_report_button.clicked.connect(self._on_export_report)
-        layout.addWidget(self.export_report_button)
-        self._last_report = None
         self._loading = False
         self.form_dirty = False
         for editor in (self.name, self.vertices, self.bars, self.concrete_law, self.steel_law):
@@ -853,14 +847,10 @@ class ConcretePanel(QWidget):
     def _mark_form_dirty(self):
         if not self._loading:
             self.form_dirty = True
-            self._last_report = None
-            self.export_report_button.setEnabled(False)
             self.report.setText("ورودی‌های مقطع تغییر کرده‌اند؛ ابتدا ذخیره/به‌روزرسانی و سپس تحلیل را اجرا کنید.")
 
     def load(self, project, section_name=None):
         self._loading = True
-        self._last_report = None
-        self.export_report_button.setEnabled(False)
         selected = section_name or self.current_section()
         self.section.blockSignals(True)
         self.section.clear()
@@ -946,13 +936,7 @@ class ConcretePanel(QWidget):
             "subdivisions": self.subdivisions.value(),
         })
 
-    def _on_export_report(self):
-        if self._last_report is not None:
-            self.exportReport.emit(self._last_report)
-
     def show_report(self, report):
-        self._last_report = report
-        self.export_report_button.setEnabled(True)
         solution = report.solution
         response = solution.response
         lines = [
@@ -979,6 +963,303 @@ class ConcretePanel(QWidget):
         lines.append(
             f"حساسیت مش: خطای نسبی آخرین ریزسازی = {error:.6g}; "
             f"عبور از تلورانس = {'بله' if mesh.converged else 'خیر'}"
+        )
+        lines.extend(f"{item.title}: {item.status}" for item in report.limit_states)
+        self.report.setText("\n".join(lines))
+
+
+class SteelConnectionPanel(QWidget):
+    """تعریف اتصال پیچی و نمایش توزیع مکانیکی نیرو بین پیچ‌ها."""
+
+    saveConnection = Signal(str, object)
+    removeConnection = Signal(str)
+    analyzeConnection = Signal(str, object)
+    exportReport = Signal(object)
+    connectionChanged = Signal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        layout = QVBoxLayout(self)
+        top = QHBoxLayout()
+        self.connection = QComboBox()
+        self.connection.currentIndexChanged.connect(
+            lambda _i: self.connectionChanged.emit(self.current_connection() or "")
+        )
+        top.addWidget(QLabel("اتصال:"))
+        top.addWidget(self.connection, 1)
+        layout.addLayout(top)
+
+        geometry_box = QGroupBox("هندسهٔ اتصال پیچی — ورودی کاربر")
+        form = QFormLayout(geometry_box)
+        self.name = QLineEdit()
+        self.member = QComboBox()
+        self.section = QComboBox()
+        self.catalogue_ref = QLineEdit("USER_DEFINED")
+        self.load_axis = QComboBox()
+        self.load_axis.addItems(("x", "y", "unspecified"))
+        self.load_sense = QComboBox()
+        self.load_sense.addItems(("-1", "0", "1"))
+        self.load_sense.setCurrentText("0")
+        form.addRow("نام اتصال", self.name)
+        form.addRow("عضو", self.member)
+        form.addRow("مقطع", self.section)
+        form.addRow("مرجع مقطع/کاتالوگ", self.catalogue_ref)
+        form.addRow("نوع اتصال", QLabel("پیچی (سایر انواع هنوز در این پنل تحلیل نمی‌شوند)"))
+        form.addRow("محور بار", self.load_axis)
+        form.addRow("علامت جهت بار", self.load_sense)
+
+        self.holes = QPlainTextEdit()
+        self.holes.setMaximumHeight(100)
+        self.holes.setPlaceholderText("هر خط: hole_id,x,y,diameter بر حسب متر")
+        form.addRow("مختصات و قطر سوراخ‌ها (m)", self.holes)
+        self.dimensions = QPlainTextEdit()
+        self.dimensions.setMaximumHeight(90)
+        self.dimensions.setPlaceholderText(
+            "هر خط: نام_بعد,مقدار بر حسب متر؛ end_distance، hole_pitch و connected_thickness الزامی‌اند"
+        )
+        form.addRow("ابعاد اتصال (m)", self.dimensions)
+        self.source_label = QLineEdit("ورودی کاربر")
+        form.addRow("شرح منبع هندسه", self.source_label)
+
+        actions = QHBoxLayout()
+        save = QPushButton("ذخیره / به‌روزرسانی اتصال")
+        save.clicked.connect(self._on_save)
+        remove = QPushButton("حذف اتصال")
+        remove.clicked.connect(self._on_remove)
+        actions.addWidget(save)
+        actions.addWidget(remove)
+        form.addRow(actions)
+        self.record_status = QLabel(
+            "هندسهٔ ذخیره‌شده فقط دادهٔ خام است؛ کنترل سطح خالص و ظرفیت اتصال آیین‌نامه‌ای فعال نیست."
+        )
+        self.record_status.setWordWrap(True)
+        form.addRow(self.record_status)
+        layout.addWidget(geometry_box)
+
+        loads = QGroupBox("بارهای وارد بر گروه پیچ")
+        load_form = QFormLayout(loads)
+        self.axial = _spin(0.0, 3)
+        self.moment_x = _spin(0.0, 3)
+        self.moment_y = _spin(0.0, 3)
+        self.shear_x = _spin(0.0, 3)
+        self.shear_y = _spin(0.0, 3)
+        self.moment_z = _spin(0.0, 3)
+        load_form.addRow("N (N)", self.axial)
+        load_form.addRow("Mx (N·m)", self.moment_x)
+        load_form.addRow("My (N·m)", self.moment_y)
+        load_form.addRow("Vx (N)", self.shear_x)
+        load_form.addRow("Vy (N)", self.shear_y)
+        load_form.addRow("Mz (N·m)", self.moment_z)
+        analyze = QPushButton("تحلیل مکانیکی گروه پیچ")
+        analyze.clicked.connect(self._on_analyze)
+        load_form.addRow(analyze)
+        layout.addWidget(loads)
+
+        self.report = QLabel("گزارش اتصال هنوز محاسبه نشده است.")
+        self.report.setWordWrap(True)
+        layout.addWidget(self.report)
+        self.export_report_button = QPushButton("ذخیرهٔ گزارش اتصال (Markdown)")
+        self.export_report_button.setEnabled(False)
+        self.export_report_button.clicked.connect(self._on_export_report)
+        layout.addWidget(self.export_report_button)
+        self._last_report = None
+        self._loading = False
+        self.form_dirty = False
+        for editor in (
+            self.name, self.catalogue_ref, self.holes, self.dimensions, self.source_label,
+        ):
+            editor.textChanged.connect(self._mark_form_dirty)
+        self.member.currentTextChanged.connect(self._mark_form_dirty)
+        self.section.currentTextChanged.connect(self._mark_form_dirty)
+        self.load_axis.currentTextChanged.connect(self._mark_form_dirty)
+        self.load_sense.currentTextChanged.connect(self._mark_form_dirty)
+        layout.addStretch(1)
+
+    @staticmethod
+    def _parse_holes(text):
+        rows = []
+        for line_number, line in enumerate(text.splitlines(), start=1):
+            line = line.strip()
+            if not line:
+                continue
+            parts = [part.strip() for part in line.split(",")]
+            if len(parts) != 4 or not parts[0]:
+                raise ValueError(f"سوراخ، خط {line_number}: hole_id,x,y,diameter لازم است")
+            try:
+                rows.append((parts[0], float(parts[1]), float(parts[2]), float(parts[3])))
+            except ValueError as exc:
+                raise ValueError(f"سوراخ، خط {line_number}: مختصات/قطر نامعتبر است") from exc
+        if not rows:
+            raise ValueError("دست‌کم یک سوراخ برای تحلیل گروه پیچ لازم است")
+        return tuple(rows)
+
+    @staticmethod
+    def _parse_dimensions(text):
+        rows = {}
+        for line_number, line in enumerate(text.splitlines(), start=1):
+            line = line.strip()
+            if not line:
+                continue
+            parts = [part.strip() for part in line.split(",")]
+            if len(parts) != 2 or not parts[0]:
+                raise ValueError(f"بعد، خط {line_number}: نام_بعد,مقدار لازم است")
+            if parts[0] in rows:
+                raise ValueError(f"بعد {parts[0]!r} تکراری است")
+            try:
+                rows[parts[0]] = float(parts[1])
+            except ValueError as exc:
+                raise ValueError(f"بعد، خط {line_number}: مقدار نامعتبر است") from exc
+        if not rows:
+            raise ValueError("ابعاد اتصال لازم است")
+        return rows
+
+    def current_connection(self):
+        return self.connection.currentData()
+
+    def _mark_form_dirty(self, *_args):
+        if not self._loading:
+            self.form_dirty = True
+            self._last_report = None
+            self.export_report_button.setEnabled(False)
+            self.report.setText("هندسهٔ اتصال تغییر کرده است؛ ابتدا ذخیره و سپس تحلیل را اجرا کنید.")
+
+    def load(self, project, connection_name=None):
+        self._loading = True
+        self._last_report = None
+        self.export_report_button.setEnabled(False)
+        selected = connection_name or self.current_connection()
+        self.connection.blockSignals(True)
+        self.connection.clear()
+        for name in sorted(project.steel_connections):
+            self.connection.addItem(name, name)
+        if selected and self.connection.findData(selected) >= 0:
+            self.connection.setCurrentIndex(self.connection.findData(selected))
+        elif self.connection.count():
+            self.connection.setCurrentIndex(0)
+        self.connection.blockSignals(False)
+
+        self.member.blockSignals(True)
+        self.member.clear()
+        for name in sorted(project.members):
+            self.member.addItem(name, name)
+        self.member.blockSignals(False)
+        self.section.blockSignals(True)
+        self.section.clear()
+        for name in sorted(project.sections):
+            self.section.addItem(name, name)
+        self.section.blockSignals(False)
+
+        current = self.current_connection()
+        if current is None:
+            self.name.clear()
+            self.catalogue_ref.setText("USER_DEFINED")
+            self.load_axis.setCurrentText("unspecified")
+            self.load_sense.setCurrentText("0")
+            self.holes.clear()
+            self.dimensions.clear()
+            self.source_label.setText("ورودی کاربر")
+            if self.member.count():
+                self.member.setCurrentIndex(0)
+            if self.section.count():
+                self.section.setCurrentIndex(0)
+            self.record_status.setText("اتصال ذخیره نشده است؛ هندسه و ابعاد را وارد کنید.")
+            self.report.setText("گزارش اتصال هنوز محاسبه نشده است.")
+            self.form_dirty = False
+            self._loading = False
+            return
+        from structpin.design.steel.connection_geometry import geometry_from_dict
+        geometry = geometry_from_dict(project.steel_connections[current])
+        self.name.setText(current)
+        self.member.setCurrentIndex(max(0, self.member.findData(geometry.member_id)))
+        self.section.setCurrentIndex(max(0, self.section.findData(geometry.section_id)))
+        self.catalogue_ref.setText(geometry.catalogue_ref)
+        self.load_axis.setCurrentText(geometry.load_axis)
+        self.load_sense.setCurrentText(str(geometry.load_sense))
+        self.holes.setPlainText("\n".join(
+            f"{hole.hole_id},{hole.x.value_m:.12g},{hole.y.value_m:.12g},{hole.diameter.value_m:.12g}"
+            for hole in geometry.holes
+        ))
+        self.dimensions.setPlainText("\n".join(
+            f"{name},{length.value_m:.12g}" for name, length in geometry.dimensions
+        ))
+        self.source_label.setText(geometry.source.label)
+        self.record_status.setText(
+            "هندسهٔ ذخیره‌شده از نظر ساختاری اعتبارسنجی شده است؛ ظرفیت اتصال هنوز NOT_VERIFIABLE است."
+        )
+        self.report.setText("اتصال بارگذاری شد؛ برای مشاهدهٔ توزیع نیرو تحلیل را اجرا کنید.")
+        self.form_dirty = False
+        self._loading = False
+
+    def _on_save(self):
+        name = self.name.text().strip()
+        member_id = self.member.currentData()
+        section_id = self.section.currentData()
+        if not name or not member_id or not section_id:
+            self.record_status.setText("نام اتصال، عضو و مقطع الزامی‌اند.")
+            return
+        try:
+            dimensions = self._parse_dimensions(self.dimensions.toPlainText())
+            required = {"end_distance", "hole_pitch", "connected_thickness"}
+            missing = required - set(dimensions)
+            if missing:
+                raise ValueError("ابعاد لازم برای ثبت اتصال ناقص است: " + ", ".join(sorted(missing)))
+            data = {
+                "member_id": member_id,
+                "section_id": section_id,
+                "catalogue_ref": self.catalogue_ref.text().strip(),
+                "connection_type": "bolted",
+                "load_axis": self.load_axis.currentText(),
+                "load_sense": int(self.load_sense.currentText()),
+                "holes": self._parse_holes(self.holes.toPlainText()),
+                "dimensions": dimensions,
+                "source_label": self.source_label.text().strip(),
+            }
+        except ValueError as exc:
+            self.record_status.setText(str(exc))
+            return
+        self.saveConnection.emit(name, data)
+
+    def _on_remove(self):
+        name = self.current_connection()
+        if name:
+            self.removeConnection.emit(name)
+
+    def _on_analyze(self):
+        if self.form_dirty:
+            self.report.setText("هندسه ذخیره نشده است؛ ابتدا «ذخیره / به‌روزرسانی اتصال» را بزنید.")
+            return
+        name = self.current_connection()
+        if not name:
+            self.report.setText("ابتدا اتصال را ذخیره کنید.")
+            return
+        self.analyzeConnection.emit(name, {
+            "axial_force_N": self.axial.value(),
+            "moment_x_Nm": self.moment_x.value(),
+            "moment_y_Nm": self.moment_y.value(),
+            "shear_x_N": self.shear_x.value(),
+            "shear_y_N": self.shear_y.value(),
+            "moment_z_Nm": self.moment_z.value(),
+        })
+
+    def _on_export_report(self):
+        if self._last_report is not None:
+            self.exportReport.emit(self._last_report)
+
+    def show_report(self, report):
+        self._last_report = report
+        self.export_report_button.setEnabled(True)
+        lines = [
+            f"وضعیت: {report.status}",
+            "ظرفیت اتصال: NOT_VERIFIABLE — هیچ PASS/FAIL آیین‌نامه‌ای صادر نشده است.",
+            f"وضعیت هندسه: {report.geometry_report.status}",
+            f"تعداد پیچ‌ها: {len(report.response.bolt_forces)}",
+        ]
+        lines.extend(f"مانع: {item}" for item in report.geometry_report.blockers)
+        lines.extend(
+            f"{bolt.hole_id}: N={bolt.axial_force_N:.6g} N; "
+            f"Vx={bolt.shear_x_N:.6g} N; Vy={bolt.shear_y_N:.6g} N; "
+            f"|V|={bolt.resultant_shear_N:.6g} N; |R|={bolt.resultant_force_N:.6g} N"
+            for bolt in report.response.bolt_forces
         )
         lines.extend(f"{item.title}: {item.status}" for item in report.limit_states)
         self.report.setText("\n".join(lines))

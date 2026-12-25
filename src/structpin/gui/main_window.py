@@ -17,16 +17,18 @@ from PySide6.QtWidgets import (
 
 from structpin.gui import scene
 from structpin.gui.panels import (
-    CombinationPanel, ConcretePanel, LoadPanel, ModelPanel, PropertyPanel, ResultsPanel, SteelPanel, parse_factors,
+    CombinationPanel, ConcretePanel, LoadPanel, ModelPanel, PropertyPanel, ResultsPanel,
+    SteelConnectionPanel, SteelPanel, parse_factors,
     status_text,
 )
 from structpin.gui.viewport import MODE_ADD_MEMBER, MODE_ADD_NODE, MODE_SELECT, Viewport
 from structpin.services.edit_history import EditHistory
 from structpin.services.member_diagrams import governing, plane_series
-from structpin.services.concrete_section_analysis import (
-    analyze_concrete_section, concrete_section_report_text,
+from structpin.design.steel.connection_geometry import build_connection_geometry, make_hole, make_source
+from structpin.services.concrete_section_analysis import analyze_concrete_section
+from structpin.services.steel_connection_analysis import (
+    analyze_steel_connection, steel_connection_report_text,
 )
-from structpin.reporting.concrete_section_pdf import render_concrete_section_pdf
 from structpin.services.member_envelope import member_envelope
 from structpin.services.steel_design import design_member
 from structpin.services.space_project import (
@@ -34,7 +36,7 @@ from structpin.services.space_project import (
 )
 
 PROJECT_FILTER = "پروژهٔ سه‌بعدی STRUCTPIN (*.spj.json);;همه فایل‌ها (*)"
-REPORT_FILTER = "گزارش PDF (*.pdf);;گزارش Markdown (*.md)"
+REPORT_FILTER = "گزارش Markdown (*.md)"
 
 
 def governing_text(plane):
@@ -74,6 +76,7 @@ class MainWindow(QMainWindow):
         self.results_panel = ResultsPanel()
         self.steel_panel = SteelPanel()
         self.concrete_panel = ConcretePanel()
+        self.steel_connection_panel = SteelConnectionPanel()
         tabs = QTabWidget()
         # هر پنل داخل ScrollArea است تا محتوای پهن (ردیف‌های عددی) حداقل عرض پنجره را تعیین نکند.
         tabs.addTab(_scrolled(self.property_panel), "گره / عضو")
@@ -83,6 +86,7 @@ class MainWindow(QMainWindow):
         tabs.addTab(_scrolled(self.results_panel), "نتایج")
         tabs.addTab(_scrolled(self.steel_panel), "فولاد")
         tabs.addTab(_scrolled(self.concrete_panel), "بتن")
+        tabs.addTab(_scrolled(self.steel_connection_panel), "اتصالات فولادی")
         right = QDockWidget("ویرایش", self)
         right.setWidget(tabs)
         right.setAllowedAreas(Qt.RightDockWidgetArea | Qt.LeftDockWidgetArea)
@@ -219,8 +223,13 @@ class MainWindow(QMainWindow):
         cp.saveSection.connect(self._save_concrete_section)
         cp.removeSection.connect(self._remove_concrete_section)
         cp.analyzeSection.connect(self._analyze_concrete_section)
-        cp.exportReport.connect(self._export_concrete_section_report)
         cp.sectionChanged.connect(lambda _name: self._refresh_concrete_panel())
+        kp = self.steel_connection_panel
+        kp.saveConnection.connect(self._save_steel_connection)
+        kp.removeConnection.connect(self._remove_steel_connection)
+        kp.analyzeConnection.connect(self._analyze_steel_connection)
+        kp.exportReport.connect(self._export_steel_connection_report)
+        kp.connectionChanged.connect(lambda _name: self._refresh_steel_connection_panel())
 
     # ---------- کمک‌ها ----------
 
@@ -306,6 +315,7 @@ class MainWindow(QMainWindow):
         self._refresh_envelope()
         self._refresh_steel()
         self._refresh_concrete_panel()
+        self._refresh_steel_connection_panel()
 
     def _refresh_scene(self):
         p = self.project
@@ -426,32 +436,73 @@ class MainWindow(QMainWindow):
             f"تحلیل مکانیکی مقطع {name} انجام شد؛ ظرفیت آیین‌نامه‌ای NOT_VERIFIABLE است."
         )
 
-    def _export_concrete_section_report(self, report):
-        default_name = f"{report.section_name}-concrete-section.pdf"
-        path, selected_filter = QFileDialog.getSaveFileName(
-            self, "ذخیرهٔ گزارش مقطع بتن", default_name, REPORT_FILTER,
+    def _refresh_concrete_panel(self):
+        if hasattr(self, "concrete_panel"):
+            self.concrete_panel.load(self.project, self.concrete_panel.current_section())
+
+    def _save_steel_connection(self, name, data):
+        try:
+            holes = tuple(
+                make_hole(hole_id, x=(x, "m"), y=(y, "m"), diameter=(diameter, "m"))
+                for hole_id, x, y, diameter in data["holes"]
+            )
+            dimensions = {
+                dimension: (value, "m")
+                for dimension, value in data["dimensions"].items()
+            }
+            geometry = build_connection_geometry(
+                member_id=data["member_id"],
+                section_id=data["section_id"],
+                catalogue_ref=data["catalogue_ref"],
+                connection_type=data["connection_type"],
+                load_axis=data["load_axis"],
+                load_sense=data["load_sense"],
+                holes=holes,
+                dimensions=dimensions,
+                source=make_source("user_input", data["source_label"]),
+            )
+        except (KeyError, TypeError, ValueError) as exc:
+            QMessageBox.warning(self, "ذخیرهٔ اتصال فولادی", str(exc))
+            return
+        saved = self._act(lambda: self.project.add_steel_connection(name, geometry, replace=True))
+        if saved:
+            self.steel_connection_panel.load(self.project, name)
+
+    def _remove_steel_connection(self, name):
+        self._act(lambda: self.project.remove_steel_connection(name))
+
+    def _analyze_steel_connection(self, name, options):
+        try:
+            report = analyze_steel_connection(self.project, name, **options)
+        except (SpaceProjectError, ValueError) as exc:
+            QMessageBox.warning(self, "تحلیل اتصال فولادی", str(exc))
+            return
+        self.steel_connection_panel.show_report(report)
+        self.statusBar().showMessage(
+            f"تحلیل مکانیکی اتصال {name} انجام شد؛ ظرفیت آیین‌نامه‌ای NOT_VERIFIABLE است."
+        )
+
+    def _export_steel_connection_report(self, report):
+        default_name = f"{report.connection_name}-steel-connection.md"
+        path, _ = QFileDialog.getSaveFileName(
+            self, "ذخیرهٔ گزارش اتصال فولادی", default_name, REPORT_FILTER,
         )
         if not path:
             return
         try:
-            if selected_filter.startswith("گزارش PDF") or path.lower().endswith(".pdf"):
-                if not path.lower().endswith(".pdf"):
-                    path += ".pdf"
-                render_concrete_section_pdf(report, path)
-            else:
-                if not path.lower().endswith(".md"):
-                    path += ".md"
-                content = concrete_section_report_text(report)
-                with open(path, "w", encoding="utf-8") as handle:
-                    handle.write(content)
+            content = steel_connection_report_text(report)
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(content)
         except (OSError, TypeError, ValueError) as exc:
-            QMessageBox.critical(self, "خطای ذخیرهٔ گزارش مقطع", str(exc))
+            QMessageBox.critical(self, "خطای ذخیرهٔ گزارش اتصال", str(exc))
             return
-        self.statusBar().showMessage(f"گزارش مکانیکی مقطع ذخیره شد: {path}")
+        self.statusBar().showMessage(f"گزارش مکانیکی اتصال ذخیره شد: {path}")
 
-    def _refresh_concrete_panel(self):
-        if hasattr(self, "concrete_panel"):
-            self.concrete_panel.load(self.project, self.concrete_panel.current_section())
+    def _refresh_steel_connection_panel(self):
+        if hasattr(self, "steel_connection_panel"):
+            self.steel_connection_panel.load(
+                self.project, self.steel_connection_panel.current_connection(),
+            )
 
     def _refresh_diagrams(self):
         """نمودار برش و لنگر فقط برای نتیجهٔ verified. هر خطا به‌صورت متن وضعیت گزارش می‌شود؛ نمودار ساختگی رسم نمی‌شود."""
