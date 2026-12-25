@@ -414,6 +414,17 @@ class CapacityAndVerdictTest(unittest.TestCase):
         p.analyze()
         self.assertEqual(design_member(p, "M1").verdict, NOT_VERIFIABLE)
 
+    def test_complete_demand_record_is_not_mislabeled_as_complete_capacity_design(self):
+        p = cantilever()
+        record(p)
+        p.analyze()
+        report = design_member(p, "M1")
+        self.assertTrue(report.complete)
+        self.assertFalse(report.capacity_complete)
+        rendered = steel_member_report_text(report)
+        self.assertIn("کامل بودن داده‌های عضو و پوشش تقاضا: True", rendered)
+        self.assertIn("کامل بودن کنترل ظرفیت همهٔ حالت‌های حدی: False", rendered)
+
     def test_demand_and_capacity_are_separate_fields(self):
         p = cantilever()
         record(p)
