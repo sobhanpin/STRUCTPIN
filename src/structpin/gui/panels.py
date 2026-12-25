@@ -658,6 +658,11 @@ class SteelPanel(QWidget):
         self.reasons = QLabel("")
         self.reasons.setWordWrap(True)
         layout.addWidget(self.reasons)
+        self.mechanics_table = _table([
+            "نتیجه", "x (m)", "حد", "N/A (MPa)", "|My|/Sy (MPa)",
+            "|Mz|/Sz (MPa)", "کران تنش نرمال (MPa)", "برش میانگین (MPa)",
+        ])
+        layout.addWidget(self.mechanics_table)
         self.export_report_button = QPushButton("ذخیرهٔ گزارش عضو فولادی (PDF / Markdown)")
         self.export_report_button.setEnabled(False)
         self.export_report_button.clicked.connect(self._on_export_report)
@@ -678,6 +683,7 @@ class SteelPanel(QWidget):
             return
         self._last_report = None
         self.export_report_button.setEnabled(False)
+        _fill(self.mechanics_table, [])
         self.record_status.setText("ورودی رکورد فولاد تغییر کرده است؛ گزارش قبلی باطل شد. ابتدا رکورد را ذخیره و دوباره تحلیل کنید.")
 
     def current_member(self):
@@ -687,6 +693,7 @@ class SteelPanel(QWidget):
         self._loading = True
         self._last_report = None
         self.export_report_button.setEnabled(False)
+        _fill(self.mechanics_table, [])
         self.member.blockSignals(True)
         self.member.clear()
         for mid in project.members:
@@ -798,6 +805,17 @@ class SteelPanel(QWidget):
                     "(مرجع مکانیکی؛ ظرفیت طراحی نیست)"
                 )
         self.reasons.setText("\n".join(lines))
+        mechanics_rows = []
+        for state in getattr(report, "correlated_mechanics_states", ()):
+            fmt = lambda value: ("NOT_PROVIDED" if value is None else
+                                 f"{REGISTRY.convert(value, 'Pa', 'MPa'):.6g}")
+            mechanics_rows.append((
+                state["result"], f"{state['x']:.6g}", state["side"],
+                fmt(state["axial_average_Pa"]), fmt(state["flexural_y_abs_Pa"]),
+                fmt(state["flexural_z_abs_Pa"]), fmt(state["normal_abs_upper_bound_Pa"]),
+                fmt(state["average_resultant_shear_Pa"]),
+            ))
+        _fill(self.mechanics_table, mechanics_rows)
 
 
 class ConcretePanel(QWidget):

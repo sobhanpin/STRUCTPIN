@@ -99,6 +99,18 @@ class SteelGuiTest(unittest.TestCase):
         self.assertAlmostEqual(payloads[-1]["section_modulus_z"], 3e-4)
         self.assertIn("تنش خمشی الاستیک M/S", self.w.steel_panel.reasons.text())
 
+    def test_same_station_steel_mechanics_table_is_visible_and_cleared_on_input_edit(self):
+        self._save_record(section_modulus_y=2e-4, section_modulus_z=3e-4)
+        table = self.w.steel_panel.mechanics_table
+        self.assertGreater(table.rowCount(), 0)
+        first = [table.item(0, c).text() for c in range(table.columnCount())]
+        self.assertEqual(first[0], "LC1")
+        self.assertIn("MPa", self.w.steel_panel.mechanics_table.horizontalHeaderItem(6).text())
+        self.assertNotEqual(first[6], "NOT_PROVIDED")
+        self.w.steel_panel.section_modulus_y.setValue(2.5e-4)
+        self.assertEqual(table.rowCount(), 0)
+        self.assertFalse(self.w.steel_panel.export_report_button.isEnabled())
+
     def test_demand_capacity_table_never_shows_pass_or_fail_without_official_capacity(self):
         self._save_record()
         rows = self._table_text(self.w.steel_panel.table)
