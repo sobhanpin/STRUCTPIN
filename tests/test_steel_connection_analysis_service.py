@@ -1,6 +1,8 @@
 import os
 import tempfile
 import unittest
+from dataclasses import replace
+from unittest.mock import patch
 
 from pypdf import PdfReader
 
@@ -91,6 +93,31 @@ class SteelConnectionAnalysisServiceTests(unittest.TestCase):
         project.assign_member("M1", section="S2")
         with self.assertRaises(SpaceProjectError):
             analyze_steel_connection(project, "K1")
+
+    def test_service_rejects_response_for_a_different_member(self):
+        project = self.project()
+        from structpin.design.steel.connection_geometry import geometry_from_dict
+        from structpin.design.steel.bolt_group_mechanics import analyze_elastic_bolt_group_combined
+        geometry = geometry_from_dict(project.steel_connections["K1"])
+        valid = analyze_elastic_bolt_group_combined(geometry)
+        forged = replace(valid, member_id="OTHER")
+        with patch("structpin.services.steel_connection_analysis.analyze_elastic_bolt_group_combined",
+                   return_value=forged):
+            with self.assertRaises(SpaceProjectError):
+                analyze_steel_connection(project, "K1")
+
+    def test_service_rejects_unbalanced_mechanics_response(self):
+        project = self.project()
+        from structpin.design.steel.connection_geometry import geometry_from_dict
+        from structpin.design.steel.bolt_group_mechanics import analyze_elastic_bolt_group_combined
+        geometry = geometry_from_dict(project.steel_connections["K1"])
+        valid = analyze_elastic_bolt_group_combined(geometry, shear_x_N=1000.0)
+        forged_shear = replace(valid.shear_response, recovered_shear_x_N=0.0)
+        forged = replace(valid, shear_response=forged_shear)
+        with patch("structpin.services.steel_connection_analysis.analyze_elastic_bolt_group_combined",
+                   return_value=forged):
+            with self.assertRaises(SpaceProjectError):
+                analyze_steel_connection(project, "K1", shear_x_N=1000.0)
 
     def test_unknown_connection_and_non_finite_load_are_rejected(self):
         project = self.project()
