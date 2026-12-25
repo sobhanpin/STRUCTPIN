@@ -467,7 +467,10 @@ def design_member(project, member_id, names=None, capacity_source=None, registry
     """
     if member_id not in project.members:
         raise SpaceProjectError(f"عضو {member_id!r} در مدل نیست")
-    capacity_source = dict(capacity_source or {})
+    if capacity_source is not None:
+        raise SpaceProjectError(
+            "تزریق مستقیم ظرفیت غیرفعال است؛ ظرفیت فقط از فرمول Verified و مسیر گیت آیین‌نامه‌ای مجاز است"
+        )
     record = project.steel_members.get(member_id)
     record_issues = tuple(i for i in project.steel_member_issues() if i.obj == member_id)
     reasons = []
@@ -490,17 +493,14 @@ def design_member(project, member_id, names=None, capacity_source=None, registry
             value, case, x, side = demand.get(dkey, (None, None, None, None))
         else:
             value, case, x, side = None, None, None, None
-        capacity = capacity_source.get(code)
+        capacity = None
         status, _ratio = evaluate_check(value, capacity)
         trace = None
         if value is not None and case is not None:
             trace = {"result": case, "analysis_fingerprint": fingerprint, "x_m": x, "side": side,
                      "sign_convention": "کشش مثبت N؛ |V| و |M| قدر مطلق (قرارداد گزارش)"}
-        if capacity is None:
-            _pstatus, preason = provision_status(code, registry, code_id, edition_id)
-            reason = f"{_missing_source_reason(code, title)}؛ وضعیت مدرک: {preason}"
-        else:
-            reason = "ظرفیت از منبع رسمی داده شده است"
+        _pstatus, preason = provision_status(code, registry, code_id, edition_id)
+        reason = f"{_missing_source_reason(code, title)}؛ وضعیت مدرک: {preason}"
         if value is None:
             reason = "تقاضا محاسبه نشد؛ " + reason
         rows.append(CheckRow(code, title, value, DEMAND_UNITS.get(dkey, unit), case, capacity,
