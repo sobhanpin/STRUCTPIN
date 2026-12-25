@@ -136,9 +136,10 @@ def provision_status(limit_code, registry=None, code_id=None, edition_id=None):
     """
     if registry is None or code_id is None or edition_id is None:
         return NOT_VERIFIABLE, "هیچ ویرایش آیین‌نامه‌ای به پروژه پین نشده است؛ منبع رسمی برای این حالت حدی وجود ندارد (G-21، G-29)"
+    from structpin.codes.errors import RegistryError
     try:
         ed = registry.get_edition(code_id, edition_id)
-    except Exception as exc:  # خطای رجیستری نوع مستقل دارد؛ پیام آن عیناً گزارش می‌شود
+    except RegistryError as exc:
         return NOT_VERIFIABLE, f"ویرایش قابل خواندن نیست: {exc} (G-21)"
     fid = REGISTERED_FORMULA_IDS.get(limit_code)
     if fid is None:
