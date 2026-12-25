@@ -54,9 +54,15 @@ def _text(value, where):
 
 
 def _finite(value, where):
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"{where} باید عدد متناهی باشد")
-    return float(value)
+    try:
+        converted = float(value)
+    except (OverflowError, TypeError, ValueError) as exc:
+        raise ValueError(f"{where} باید عدد متناهی باشد") from exc
+    if not math.isfinite(converted):
+        raise ValueError(f"{where} باید عدد متناهی باشد")
+    return converted
 
 
 def _is_sha(text):
@@ -238,7 +244,8 @@ def build_connection_geometry(*, member_id, section_id, catalogue_ref, connectio
     holes.sort(key=lambda h: h.hole_id)
     for i, a in enumerate(holes):
         for b in holes[i + 1:]:
-            if _pair_distance(a, b) + _pair_distance(a, b) < a.diameter.value_m + b.diameter.value_m:
+            minimum_center_distance = a.diameter.value_m / 2.0 + b.diameter.value_m / 2.0
+            if _pair_distance(a, b) < minimum_center_distance:
                 raise ValueError(f"سوراخ‌های {a.hole_id!r} و {b.hole_id!r} هم‌پوشانی دارند")
 
     if not isinstance(dimensions, dict):

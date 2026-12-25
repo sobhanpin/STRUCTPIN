@@ -110,6 +110,10 @@ class InvalidDimensionTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 cg.make_hole("H1", x=(0.0, "mm"), y=(0.0, "mm"), diameter=(d, "mm"))
 
+    def test_arbitrarily_large_integer_length_is_rejected_without_overflow_error(self):
+        with self.assertRaises(ValueError):
+            cg.make_length(10**1000, "mm")
+
     def test_non_finite_and_boolean_values_are_refused(self):
         for bad in (float("nan"), float("inf"), True):
             with self.assertRaises(ValueError):
@@ -152,6 +156,14 @@ class ConflictTest(unittest.TestCase):
     def test_identical_centres_are_refused(self):
         with self.assertRaises(ValueError):
             _geometry(holes=_holes(spacing=0.0))
+
+    def test_large_finite_holes_still_detect_overlap_without_overflow(self):
+        holes = [
+            cg.make_hole("H1", x=(0.5e308, "m"), y=(0.5e308, "m"), diameter=(1.0e308, "m")),
+            cg.make_hole("H2", x=(1.2e308, "m"), y=(0.5e308, "m"), diameter=(1.0e308, "m")),
+        ]
+        with self.assertRaises(ValueError):
+            _geometry(holes=holes)
 
     def test_touching_holes_are_allowed(self):
         geometry = _geometry(holes=_holes(d=22.0, spacing=22.0))
