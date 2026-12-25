@@ -77,6 +77,13 @@ class ConcreteSectionGeometryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             section.geometry()
 
+    def test_overflowing_section_inertia_is_rejected_without_overflow_error(self):
+        for width, height in ((1e-200, 1e200), (1e200, 1e-200)):
+            with self.subTest(width=width, height=height):
+                section = RectangularConcreteSection(width, height)
+                with self.assertRaises(ValueError):
+                    section.geometry()
+
     def test_bar_contact_with_boundary_is_allowed(self):
         result = RectangularConcreteSection(
             0.3, 0.5, (ReinforcingBar(0.01, 0.01, 0.02),)
