@@ -149,6 +149,80 @@ def slenderness(project, member_id):
     return out
 
 
+
+@dataclass(frozen=True)
+class ElasticBucklingAxisReference:
+    """بار بحرانی ایده‌آل اویلر؛ مرجع مکانیکی، نه مقاومت طراحی آیین‌نامه‌ای."""
+    axis: str
+    inertia_m4: float
+    effective_length_m: float
+    radius_of_gyration_m: float
+    slenderness: float
+    ideal_critical_load_N: float
+
+
+@dataclass(frozen=True)
+class ElasticBucklingReference:
+    """خروجی تشخیصی اویلر با طول مؤثر صریح کاربر؛ فاقد ضرایب مقاومت و کنترل آیین‌نامه‌ای."""
+    member_id: str
+    elastic_modulus_Pa: float
+    axes: tuple
+    status: str = "MECHANICS_ONLY_NOT_DESIGN_CAPACITY"
+    design_capacity_N: object = None
+    limitations: tuple = (
+        "مدل کمانش الاستیک ایده‌آل اویلر است و مقاومت طراحی محسوب نمی‌شود",
+        "ناخطی‌شدن مصالح، تنش پسماند، نقص اولیه و کمانش موضعی در آن لحاظ نشده‌اند",
+        "طول مؤثر ورودی کاربر است؛ ضریب طول مؤثر یا شرایط تکیه‌گاهی حدس زده نمی‌شود",
+        "ضریب مقاومت، حد مجاز و حکم PASS/FAIL آیین‌نامه‌ای اعمال نشده است",
+    )
+
+    def as_dict(self):
+        return {
+            "member_id": self.member_id, "elastic_modulus_Pa": self.elastic_modulus_Pa,
+            "status": self.status, "design_capacity_N": self.design_capacity_N,
+            "axes": [
+                {"axis": a.axis, "inertia_m4": a.inertia_m4,
+                 "effective_length_m": a.effective_length_m,
+                 "radius_of_gyration_m": a.radius_of_gyration_m,
+                 "slenderness": a.slenderness,
+                 "ideal_critical_load_N": a.ideal_critical_load_N}
+                for a in self.axes
+            ],
+            "limitations": list(self.limitations),
+        }
+
+
+def elastic_buckling_reference(project, member_id):
+    """مرجع مکانیکی Pcr=π²EI/L_eff²؛ هرگز ظرفیت طراحی تولید نمی‌کند."""
+    if member_id not in project.members:
+        raise SpaceProjectError(f"عضو {member_id!r} در مدل نیست")
+    record = project.steel_members.get(member_id)
+    if record is None:
+        raise SpaceProjectError(f"رکورد فولاد برای عضو {member_id!r} تعریف نشده است")
+    errors = [i for i in project.steel_member_issues()
+              if i.obj == member_id and i.severity == "error"]
+    if errors:
+        raise SpaceProjectError("رکورد فولاد معتبر نیست: " + "؛ ".join(i.message for i in errors))
+    material, section = project.materials[record["material"]], project.sections[record["section"]]
+    E, area = material["E"], section["A"]
+    if not (isinstance(E, (int, float)) and math.isfinite(E) and E > 0
+            and isinstance(area, (int, float)) and math.isfinite(area) and area > 0):
+        raise SpaceProjectError("مدول الاستیسیته و مساحت باید متناهی و مثبت باشند")
+    axes = []
+    for axis, inertia_key, length_key in (("y", "Iy", "effective_length_y"),
+                                           ("z", "Iz", "effective_length_z")):
+        inertia, length = section[inertia_key], record[length_key]
+        if not (math.isfinite(inertia) and inertia > 0 and math.isfinite(length) and length > 0):
+            raise SpaceProjectError(f"خواص مقطع یا طول مؤثر حول محور {axis} معتبر نیست")
+        radius = math.sqrt(inertia / area)
+        critical = math.pi ** 2 * E * inertia / length ** 2
+        if not (math.isfinite(critical) and critical > 0):
+            raise SpaceProjectError(f"بار بحرانی ایده‌آل حول محور {axis} قابل محاسبه نیست")
+        axes.append(ElasticBucklingAxisReference(
+            axis, inertia, length, radius, length / radius, critical))
+    return ElasticBucklingReference(member_id, float(E), tuple(axes))
+
+
 @dataclass(frozen=True)
 class DesignReport:
     member: str
@@ -160,6 +234,7 @@ class DesignReport:
     demand: dict                # نام تقاضا -> (مقدار، حالت، x، حد)
     rows: tuple                 # CheckRow ها
     slenderness: object = None  # ابعاد هندسی مشتق‌شده؛ حد مجاز NOT_VERIFIABLE است
+    elastic_buckling: object = None  # مرجع اویلر مکانیکی؛ هرگز ظرفیت طراحی نیست
 
 
 def design_member(project, member_id, names=None, capacity_source=None, registry=None,
@@ -222,4 +297,6 @@ def design_member(project, member_id, names=None, capacity_source=None, registry
         demand=demand,
         rows=tuple(rows),
         slenderness=slenderness(project, member_id),
+        elastic_buckling=(elastic_buckling_reference(project, member_id).as_dict()
+                          if record is not None and not conflicts else None),
     )
