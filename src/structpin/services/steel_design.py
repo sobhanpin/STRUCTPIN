@@ -277,6 +277,21 @@ class NominalAxialStressReference:
 
 
 @dataclass(frozen=True)
+class NominalShearStressReference:
+    """Average gross-area shear stress V/A; not the web or section shear distribution."""
+    shear_xy_force_N: float
+    shear_xz_force_N: float
+    average_shear_xy_Pa: float
+    average_shear_xz_Pa: float
+    area_m2: float
+    status: str = "MECHANICS_ONLY_NOT_DESIGN_CAPACITY"
+    limitations: tuple = (
+        "V/A میانگین روی سطح ناخالص است و توزیع واقعی برش در جان/بال را نشان نمی‌دهد",
+        "سطح برشی مؤثر، کمانش برشی، ظرفیت یا حکم PASS/FAIL محاسبه نمی‌شود",
+    )
+
+
+@dataclass(frozen=True)
 class DesignReport:
     member: str
     complete: bool
@@ -289,6 +304,7 @@ class DesignReport:
     slenderness: object = None  # ابعاد هندسی مشتق‌شده؛ حد مجاز NOT_VERIFIABLE است
     elastic_buckling: object = None  # مرجع اویلر مکانیکی؛ هرگز ظرفیت طراحی نیست
     nominal_axial_stress: object = None  # تنش میانگین N/A؛ مرجع مکانیکی، نه کنترل مقاومت
+    nominal_shear_stress: object = None  # میانگین V/A روی سطح ناخالص؛ نه توزیع یا ظرفیت برش
 
 
 def nominal_axial_stress_reference(project, member_id, demand):
@@ -311,6 +327,32 @@ def nominal_axial_stress_reference(project, member_id, demand):
     compressive_stress = _finite_number(compressive / area, "تنش میانگین فشاری")
     return NominalAxialStressReference(
         tensile, compressive, tensile_stress, compressive_stress, area,
+    )
+
+
+def nominal_shear_stress_reference(project, member_id, demand):
+    """Average shear stresses V/A on gross area, kept separate by analysis plane."""
+    record = project.steel_members.get(member_id)
+    if record is None or not demand:
+        return None
+    member = project.members[member_id]
+    if record["section"] != member["section"]:
+        return None
+    section = project.sections.get(record["section"])
+    if section is None:
+        return None
+    area = _finite_positive_calculation(section.get("A"), "مساحت مقطع برای تنش برشی میانگین")
+    shear_xy = _finite_number(demand.get("shear_xy", (0.0, None, None, None))[0] or 0.0,
+                              "نیروی برشی صفحه xy")
+    shear_xz = _finite_number(demand.get("shear_xz", (0.0, None, None, None))[0] or 0.0,
+                              "نیروی برشی صفحه xz")
+    if shear_xy < 0.0 or shear_xz < 0.0:
+        raise SpaceProjectError("تقاضای برشی برای تنش میانگین باید نامنفی باشد")
+    return NominalShearStressReference(
+        shear_xy, shear_xz,
+        _finite_number(shear_xy / area, "تنش برشی میانگین صفحه xy"),
+        _finite_number(shear_xz / area, "تنش برشی میانگین صفحه xz"),
+        area,
     )
 
 
@@ -378,6 +420,8 @@ def design_member(project, member_id, names=None, capacity_source=None, registry
                           if record is not None and not conflicts else None),
         nominal_axial_stress=(nominal_axial_stress_reference(project, member_id, demand)
                               if record is not None and not conflicts else None),
+        nominal_shear_stress=(nominal_shear_stress_reference(project, member_id, demand)
+                              if record is not None and not conflicts else None),
     )
 
 
@@ -413,6 +457,16 @@ def steel_member_report_text(report, issues_text=""):
             f"- تنش میانگین کششی N/A: {axial.tensile_stress_Pa:.9g} Pa",
             f"- تنش میانگین فشاری N/A: {axial.compressive_stress_Pa:.9g} Pa",
             "- این مقادیر تنش میانگین‌اند؛ ظرفیت یا کنترل مقاومت نیستند.",
+        ])
+    if report.nominal_shear_stress is not None:
+        shear = report.nominal_shear_stress
+        lines.extend([
+            "",
+            "## تنش برشی میانگین روی سطح ناخالص (مرجع مکانیکی)",
+            "",
+            f"- صفحهٔ xy، V/A: {REGISTRY.convert(shear.average_shear_xy_Pa, 'Pa', 'MPa'):.9g} MPa",
+            f"- صفحهٔ xz، V/A: {REGISTRY.convert(shear.average_shear_xz_Pa, 'Pa', 'MPa'):.9g} MPa",
+            "- این مقدار میانگین روی سطح ناخالص است؛ توزیع واقعی برش جان/بال یا ظرفیت برشی نیست.",
         ])
     lines.extend(["", "## نسبت لاغری"])
     for axis, value in (report.slenderness or {}).items():

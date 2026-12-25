@@ -750,6 +750,13 @@ class SteelPanel(QWidget):
                 f"فشار {REGISTRY.convert(axial.compressive_stress_Pa, 'Pa', 'MPa'):.6g} MPa "
                 "(N/A؛ ظرفیت طراحی نیست)"
             )
+        shear = getattr(report, "nominal_shear_stress", None)
+        if shear:
+            lines.append(
+                f"• تنش برشی میانگین V/A: صفحه xy {REGISTRY.convert(shear.average_shear_xy_Pa, 'Pa', 'MPa'):.6g} MPa؛ "
+                f"صفحه xz {REGISTRY.convert(shear.average_shear_xz_Pa, 'Pa', 'MPa'):.6g} MPa "
+                "(سطح ناخالص؛ توزیع/ظرفیت نیست)"
+            )
         buckling = getattr(report, "elastic_buckling", None)
         if buckling:
             for axis in buckling["axes"]:

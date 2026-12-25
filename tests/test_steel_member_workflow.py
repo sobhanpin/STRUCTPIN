@@ -150,6 +150,17 @@ class AnalyticDemandTest(unittest.TestCase):
         self.assertEqual(rep.nominal_axial_stress.status, "MECHANICS_ONLY_NOT_DESIGN_CAPACITY")
         self.assertEqual(rep.verdict, NOT_VERIFIABLE)
 
+    def test_average_gross_area_shear_stress_is_reported_as_mechanics_only(self):
+        p = cantilever()
+        record(p)
+        p.analyze()
+        report = design_member(p, "M1")
+        self.assertIsNotNone(report.nominal_shear_stress)
+        self.assertAlmostEqual(report.nominal_shear_stress.shear_xz_force_N, P, delta=1e-6)
+        self.assertAlmostEqual(report.nominal_shear_stress.average_shear_xz_Pa, P / 0.01, delta=1e-6)
+        self.assertEqual(report.nominal_shear_stress.status, "MECHANICS_ONLY_NOT_DESIGN_CAPACITY")
+        self.assertEqual(report.verdict, NOT_VERIFIABLE)
+
     def test_compression_case_produces_compression_demand_not_tension(self):
         p = SpaceProject("axial")
         p.add_material("S", E=200e9, nu=0.3)
@@ -243,6 +254,7 @@ class SteelMemberMarkdownReportTest(unittest.TestCase):
         self.assertIn("# گزارش طراحی/مکانیک عضو فولادی", text)
         self.assertIn("NOT_VERIFIABLE", text)
         self.assertIn("مرجع مکانیکی است، نه ظرفیت طراحی", text)
+        self.assertIn("تنش برشی میانگین روی سطح ناخالص", text)
         self.assertIn("project input status", text)
 
 
