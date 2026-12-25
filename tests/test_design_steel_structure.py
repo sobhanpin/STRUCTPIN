@@ -64,6 +64,19 @@ class SectionModelTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             sec.set_property("A", _user("A", 1.0))
 
+    def test_section_cannot_change_test_data_flag_after_storing_properties(self):
+        synthetic_section = SectionRecord("Sx", "rolled", "x", is_test_data=True)
+        synthetic_section.set_property("A", _synthetic("A", 1.0))
+        synthetic_section.is_test_data = False
+        with self.assertRaises(ValueError):
+            synthetic_section.set_property("Iy", _user("Iy", 1.0))
+
+        user_section = SectionRecord("Su", "rolled", "x")
+        user_section.set_property("A", _user("A", 1.0))
+        user_section.is_test_data = True
+        with self.assertRaises(ValueError):
+            user_section.set_property("Iy", _synthetic("Iy", 1.0))
+
     def test_unverified_property_is_readable_but_never_accepted_by_a_code_check(self):
         sec = SectionRecord("S2", "built_up", "[تست] طرح ورق", is_test_data=False)
         stored = _user("A", 1.0)
@@ -106,6 +119,19 @@ class MaterialModelTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             grade.add("Fu", _user("Fu", 1.0))
         self.assertNotIn("Fu", grade.properties)
+
+    def test_grade_cannot_change_test_data_flag_after_storing_properties(self):
+        synthetic_grade = SteelGrade("[تست]", "[تست]", is_test_data=True)
+        synthetic_grade.add("Fy", _synthetic("Fy", 1.0))
+        synthetic_grade.is_test_data = False
+        with self.assertRaises(ValueError):
+            synthetic_grade.add("Fu", _user("Fu", 1.0))
+
+        user_grade = SteelGrade("[تست]", "[تست]")
+        user_grade.add("Fy", _user("Fy", 1.0))
+        user_grade.is_test_data = True
+        with self.assertRaises(ValueError):
+            user_grade.add("Fu", _synthetic("Fu", 1.0))
     def test_grade_rejects_official_properties_from_mixed_editions_atomically(self):
         def official_bound(code_id, name):
             reg = CodeRegistry()
