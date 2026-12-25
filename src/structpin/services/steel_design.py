@@ -58,8 +58,6 @@ def evaluate_check(demand, capacity):
     """
     if demand is None:
         return NOT_VERIFIABLE, None
-    if demand is None:
-        return NOT_VERIFIABLE, None
     if (isinstance(demand, bool) or not isinstance(demand, (int, float))
             or not math.isfinite(demand) or demand < 0.0):
         raise ValueError("تقاضا باید عدد متناهی و غیرمنفی باشد")
@@ -134,6 +132,13 @@ def provision_status(limit_code, registry=None, code_id=None, edition_id=None):
     return NOT_VERIFIABLE, f"فرمول {fid!r} معتبر و بازبینی‌شده است، اما {NOT_CONNECTED_NOTE} (G-29)"
 
 
+def _finite_positive_calculation(value, label):
+    """Reject non-finite, zero, or negative derived mechanics values."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0.0:
+        raise SpaceProjectError(f"{label} خارج از محدودهٔ عددی متناهی و مثبت است")
+    return float(value)
+
+
 def slenderness(project, member_id):
     """ابعاد هندسی مشتق‌شده: شعاع ژیراسیون r = √(I/A) و نسبت L_eff/r برای هر محور.
 
@@ -148,9 +153,11 @@ def slenderness(project, member_id):
     out = {}
     for axis, inertia, length in (("y", sec["Iy"], rec["effective_length_y"]),
                                   ("z", sec["Iz"], rec["effective_length_z"])):
-        r = math.sqrt(inertia / A)
+        ratio = _finite_positive_calculation(inertia / A, f"نسبت I/A حول محور {axis}")
+        r = _finite_positive_calculation(math.sqrt(ratio), f"شعاع ژیراسیون حول محور {axis}")
+        slenderness_value = _finite_positive_calculation(length / r, f"نسبت لاغری حول محور {axis}")
         out[axis] = {"radius_of_gyration_m": r, "effective_length_m": length,
-                     "slenderness": length / r, "limit": NOT_VERIFIABLE,
+                     "slenderness": slenderness_value, "limit": NOT_VERIFIABLE,
                      "limit_reason": "حد مجاز نسبت لاغری از مدرک رسمی تأییدنشده است (G-29)"}
     return out
 
@@ -211,21 +218,29 @@ def elastic_buckling_reference(project, member_id):
         raise SpaceProjectError("رکورد فولاد معتبر نیست: " + "؛ ".join(i.message for i in errors))
     material, section = project.materials[record["material"]], project.sections[record["section"]]
     E, area = material["E"], section["A"]
-    if not (isinstance(E, (int, float)) and math.isfinite(E) and E > 0
-            and isinstance(area, (int, float)) and math.isfinite(area) and area > 0):
+    if not (isinstance(E, (int, float)) and not isinstance(E, bool) and math.isfinite(E) and E > 0
+            and isinstance(area, (int, float)) and not isinstance(area, bool)
+            and math.isfinite(area) and area > 0):
         raise SpaceProjectError("مدول الاستیسیته و مساحت باید متناهی و مثبت باشند")
     axes = []
     for axis, inertia_key, length_key in (("y", "Iy", "effective_length_y"),
                                            ("z", "Iz", "effective_length_z")):
         inertia, length = section[inertia_key], record[length_key]
-        if not (math.isfinite(inertia) and inertia > 0 and math.isfinite(length) and length > 0):
+        if not (isinstance(inertia, (int, float)) and not isinstance(inertia, bool)
+                and math.isfinite(inertia) and inertia > 0
+                and isinstance(length, (int, float)) and not isinstance(length, bool)
+                and math.isfinite(length) and length > 0):
             raise SpaceProjectError(f"خواص مقطع یا طول مؤثر حول محور {axis} معتبر نیست")
-        radius = math.sqrt(inertia / area)
-        critical = math.pi ** 2 * E * inertia / length ** 2
-        if not (math.isfinite(critical) and critical > 0):
-            raise SpaceProjectError(f"بار بحرانی ایده‌آل حول محور {axis} قابل محاسبه نیست")
+        ratio = _finite_positive_calculation(inertia / area, f"نسبت I/A حول محور {axis}")
+        radius = _finite_positive_calculation(math.sqrt(ratio), f"شعاع ژیراسیون حول محور {axis}")
+        slenderness_value = _finite_positive_calculation(length / radius, f"نسبت لاغری حول محور {axis}")
+        length_squared = _finite_positive_calculation(length * length, f"مربع طول مؤثر حول محور {axis}")
+        numerator = _finite_positive_calculation(math.pi ** 2 * E * inertia,
+                                                 f"صورت بار بحرانی حول محور {axis}")
+        critical = _finite_positive_calculation(numerator / length_squared,
+                                                f"بار بحرانی ایده‌آل حول محور {axis}")
         axes.append(ElasticBucklingAxisReference(
-            axis, inertia, length, radius, length / radius, critical))
+            axis, inertia, length, radius, slenderness_value, critical))
     return ElasticBucklingReference(member_id, float(E), tuple(axes))
 
 

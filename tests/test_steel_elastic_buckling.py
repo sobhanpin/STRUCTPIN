@@ -65,6 +65,21 @@ class ElasticBucklingReferenceTests(unittest.TestCase):
         self.assertIsNone(report.elastic_buckling["design_capacity_N"])
         self.assertTrue(all(row.capacity is None for row in report.rows))
 
+    def test_overflowing_inertia_to_area_ratio_is_rejected(self):
+        project = column()
+        project.sections["S1"]["A"] = 1e-300
+        project.sections["S1"]["Iy"] = 1e300
+        with self.assertRaises(SpaceProjectError):
+            elastic_buckling_reference(project, "C1")
+        with self.assertRaises(SpaceProjectError):
+            from structpin.services.steel_design import slenderness
+            slenderness(project, "C1")
+
+    def test_overflowing_effective_length_square_is_rejected(self):
+        project = column(length_y=1e200)
+        with self.assertRaises(SpaceProjectError):
+            elastic_buckling_reference(project, "C1")
+
     def test_missing_steel_record_is_rejected(self):
         project = column()
         project.remove_steel_member("C1")
