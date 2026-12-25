@@ -464,6 +464,14 @@ class CorrelatedMechanicsReferenceTest(unittest.TestCase):
         report = design_member(project, "M1")
         self.assertEqual(report.correlated_mechanics_states, ())
 
+    def test_member_report_emits_axial_average_stress_section_once(self):
+        project = cantilever()
+        record(project)
+        project.analyze()
+        report = design_member(project, "M1", names=("LC",))
+        rendered = steel_member_report_text(report)
+        self.assertEqual(rendered.count("## تنش میانگین محوری"), 1)
+
     def test_isotropic_poisson_ratio_must_be_inside_physical_stability_interval(self):
         for poisson in (-1.1, -1.0, 0.5, 0.6):
             with self.subTest(poisson=poisson):
