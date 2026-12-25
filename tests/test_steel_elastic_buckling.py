@@ -80,8 +80,13 @@ class ElasticBucklingReferenceTests(unittest.TestCase):
         with self.assertRaises(SpaceProjectError):
             elastic_buckling_reference(project, "C1")
 
+        from structpin.services.steel_design import slenderness
+        self.assertTrue(math.isfinite(slenderness(project, "C1").axes[0].slenderness))
+
+    def test_overflowing_slenderness_ratio_is_rejected(self):
+        project = column(length_y=1e308)
+        from structpin.services.steel_design import slenderness
         with self.assertRaises(SpaceProjectError):
-            from structpin.services.steel_design import slenderness
             slenderness(project, "C1")
 
     def test_missing_steel_record_is_rejected(self):

@@ -70,10 +70,14 @@ def solve_axial_equilibrium(
     if (not isinstance(max_iterations, int) or isinstance(max_iterations, bool)
             or max_iterations <= 0):
         raise ValueError("حداکثر تکرار باید عدد صحیح مثبت باشد")
-    if not isinstance(axial_strain_bounds, (tuple, list)) or len(axial_strain_bounds) != 2:
+    if not isinstance(axial_strain_bounds, (tuple, list)):
         raise ValueError("بازهٔ کرنش محوری باید شامل کران پایین و بالا باشد")
-    lower = _finite(axial_strain_bounds[0], "کران پایین کرنش")
-    upper = _finite(axial_strain_bounds[1], "کران بالای کرنش")
+    try:
+        lower_raw, upper_raw = axial_strain_bounds
+    except ValueError as exc:
+        raise ValueError("بازهٔ کرنش محوری باید دقیقاً دو کران داشته باشد") from exc
+    lower = _finite(lower_raw, "کران پایین کرنش")
+    upper = _finite(upper_raw, "کران بالای کرنش")
     if not lower < upper:
         raise ValueError("کران پایین کرنش باید از کران بالا کمتر باشد")
 

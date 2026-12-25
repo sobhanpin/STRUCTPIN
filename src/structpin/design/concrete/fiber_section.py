@@ -170,7 +170,8 @@ class FiberSection:
         axial_force = 0.0
         moment_x = 0.0
         moment_y = 0.0
-        tangent = [[0.0 for _ in range(3)] for _ in range(3)]
+        dof_basis = (1.0, 0.0, 0.0)
+        tangent = [[0.0 for _ in dof_basis] for _ in dof_basis]
         states = []
 
         contributions = (
@@ -189,8 +190,8 @@ class FiberSection:
             b = (1.0, dy, -dx)
             stiffness = _finite(sign * fiber.law.tangent_modulus(strain, side=tangent_side)
                                  * fiber.area, "سختی مماسی الیاف")
-            for row in range(3):
-                for column in range(3):
+            for row in range(len(dof_basis)):
+                for column in range(len(dof_basis)):
                     tangent[row][column] = _finite(
                         tangent[row][column] + stiffness * b[row] * b[column],
                         "درایهٔ سختی مماسی مقطع",

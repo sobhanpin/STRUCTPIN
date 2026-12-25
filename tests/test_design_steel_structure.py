@@ -159,7 +159,7 @@ class NoHiddenCodeConstantsTest(unittest.TestCase):
 
     ALLOWED = {0, 1, 0.0, 1.0}
     # این مقادیر فقط در ماژول هندسهٔ خالص مجازند؛ آن‌ها هویت‌های ریاضی‌اند، نه ضرایب طراحی.
-    GEOMETRY_IDENTITIES = {2.0, 3.0, 4.0, 12.0, 64.0}
+    GEOMETRY_IDENTITIES = {2.0, 3.0, 4.0, 12.0, 24.0, 64.0}
 
     def _numeric_constants(self, path):
         tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -169,6 +169,15 @@ class NoHiddenCodeConstantsTest(unittest.TestCase):
         if path.as_posix().endswith("design/concrete/moment_curvature.py"):
             # Solver controls only; these are not code coefficients or resistance factors.
             allowed.update({0.5, 1e-6, 100})
+        if path.as_posix().endswith("design/concrete/meshing.py"):
+            # Geometric quadrature, subdivision and numerical comparison controls only.
+            allowed.update({2.0, 3.0, 4, 6, 1e-10, 64.0, 1e-3})
+        if path.as_posix().endswith("design/concrete/section_equilibrium.py"):
+            # 3x3 mechanics solver dimensions, pivot/line-search controls and tolerances.
+            allowed.update({3, 4, 16, 50, 64.0, 0.5, 1e-3})
+        if path.as_posix().endswith("design/steel/bolt_group_mechanics.py"):
+            # 3x3 rigid-plate mechanics system and its pivoting/geometry constants.
+            allowed.update({2.0, 3, 4, 64.0})
         found = []
         for node in ast.walk(tree):
             if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) \
