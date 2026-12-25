@@ -358,11 +358,9 @@ class CapacityAndVerdictTest(unittest.TestCase):
         record(p)
         p.analyze()
         test_only = {code: 1e12 for code, *_ in LIMIT_STATES}
-        rep = design_member(p, "M1", capacity_source=test_only)
-        self.assertEqual(rep.verdict, NOT_VERIFIABLE)
-        statuses = {r.code: r.status for r in rep.rows}
-        self.assertEqual(statuses["flexure_xz"], PASS)
-        self.assertEqual(statuses["interaction"], NOT_VERIFIABLE)
+        with self.assertRaises(SpaceProjectError):
+            design_member(p, "M1", capacity_source=test_only)
+        self.assertEqual(design_member(p, "M1").verdict, NOT_VERIFIABLE)
 
     def test_record_conflict_does_not_block_structural_analysis(self):
         p = cantilever()
