@@ -447,6 +447,8 @@ def correlated_mechanics_reference(project, member_id, force_states):
         raise SpaceProjectError("حالت‌های نیروی هم‌زمان باید دنباله‌ای از رکوردها باشند")
     if not force_states:
         return ()
+    if member_id not in project.members:
+        raise SpaceProjectError(f"عضو {member_id!r} در مدل نیست")
     record = project.steel_members.get(member_id)
     if record is None:
         return ()
