@@ -62,6 +62,8 @@ class ConcreteGuiTest(unittest.TestCase):
         })
         self.assertIn("MECHANICS_ONLY_NOT_DESIGN_CAPACITY", self.panel.report.text())
         self.assertIn("NOT_VERIFIABLE", self.panel.report.text())
+        self.assertIn("پوش تنش الیاف", self.panel.report.text())
+        self.assertIn("MPa", self.panel.report.text())
         self.assertTrue(self.panel.export_report_button.isEnabled())
 
     def test_unsaved_section_edits_block_analysis(self):
