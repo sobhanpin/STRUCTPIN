@@ -95,6 +95,24 @@ class SteelConnectionProjectTests(unittest.TestCase):
         with self.assertRaises(SpaceProjectError):
             project.add_steel_connection("K1", make_geometry(origin="synthetic_test"))
 
+    def test_corrupted_non_mapping_connection_record_is_reported_without_crashing(self):
+        project = make_project()
+        project.add_steel_connection("K1", make_geometry())
+        project.steel_connections["K1"] = None
+        issues = [item for item in project.validate()
+                  if item.code == "steel_connection_invalid_record"]
+        self.assertEqual(len(issues), 1)
+        self.assertEqual(issues[0].severity, "error")
+
+    def test_tampered_connection_geometry_digest_is_reported_without_crashing(self):
+        project = make_project()
+        project.add_steel_connection("K1", make_geometry())
+        project.steel_connections["K1"]["geometry_sha256"] = "0" * 64
+        issues = [item for item in project.validate()
+                  if item.code == "steel_connection_invalid_record"]
+        self.assertEqual(len(issues), 1)
+        self.assertEqual(issues[0].severity, "error")
+
 
 if __name__ == "__main__":
     unittest.main()
