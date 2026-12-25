@@ -119,6 +119,19 @@ class SteelConnectionAnalysisServiceTests(unittest.TestCase):
             with self.assertRaises(SpaceProjectError):
                 analyze_steel_connection(project, "K1", shear_x_N=1000.0)
 
+    def test_service_rejects_combined_bolt_force_inconsistent_with_components(self):
+        project = self.project()
+        from structpin.design.steel.connection_geometry import geometry_from_dict
+        from structpin.design.steel.bolt_group_mechanics import analyze_elastic_bolt_group_combined
+        geometry = geometry_from_dict(project.steel_connections["K1"])
+        valid = analyze_elastic_bolt_group_combined(geometry, shear_x_N=1000.0)
+        first = replace(valid.bolt_forces[0], axial_force_N=123.0)
+        forged = replace(valid, bolt_forces=(first,) + valid.bolt_forces[1:])
+        with patch("structpin.services.steel_connection_analysis.analyze_elastic_bolt_group_combined",
+                   return_value=forged):
+            with self.assertRaises(SpaceProjectError):
+                analyze_steel_connection(project, "K1", shear_x_N=1000.0)
+
     def test_unknown_connection_and_non_finite_load_are_rejected(self):
         project = self.project()
         with self.assertRaises(SpaceProjectError):
