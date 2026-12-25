@@ -657,15 +657,6 @@ def steel_member_report_text(report, issues_text=""):
                 f"{REGISTRY.convert(axis['ideal_critical_load_N'], 'N', 'kN'):.9g} kN؛ "
                 "مرجع مکانیکی است، نه ظرفیت طراحی."
             )
-    axial = getattr(report, "nominal_axial_stress", None)
-    if axial is not None:
-        lines.extend([
-            "",
-            "## تنش میانگین محوری (مرجع مکانیکی N/A)",
-            f"- تنش کششی: {REGISTRY.convert(axial.tensile_stress_Pa, 'Pa', 'MPa'):.9g} MPa",
-            f"- تنش فشاری: {REGISTRY.convert(axial.compressive_stress_Pa, 'Pa', 'MPa'):.9g} MPa",
-            "- این مقدار تنش میانگین است و ظرفیت/مقاومت طراحی محسوب نمی‌شود.",
-        ])
     lines.extend(["", "## دلایل و موانع"])
     lines.extend(f"- {reason}" for reason in report.reasons)
     lines.extend(f"- {issue.message}" for issue in report.record_issues)
