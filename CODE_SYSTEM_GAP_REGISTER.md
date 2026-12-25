@@ -855,3 +855,11 @@ No closed entry was reopened or edited. The notes below extend the register.
 - Added regressions for overflowing bar area, bar inertia, and section gross geometry.
 - Commit: `fe8d1ce5712b8a7079bf07d08b686f6b4c602213`.
 - **Verification pending:** the Git-data commit path does not itself trigger GitHub Actions; CI must run against the resulting branch head before this task is closed. This change is geometry/numerical-safety only and does not add code capacity or code compliance.
+
+
+## Stage 5 — steel tension report numeric-range guard (2026-12-25)
+
+- `assemble_report` now rejects a demand/capacity ratio that overflows the finite floating-point range instead of emitting an infinite DCR into a report.
+- Added a regression using finite demand and finite positive capacities whose quotient is not representable as a finite float.
+- Implementation commit: `424a4d77517fca384c84d3fd814ea0700f2cd9e8`.
+- Verification remains pending until CI completes on the branch head.
