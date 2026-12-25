@@ -126,5 +126,33 @@ class FiberSectionTests(unittest.TestCase):
         )
 
 
+    def test_tangent_stiffness_transforms_with_reference_origin(self):
+        section = FiberSection((
+            Fiber(-0.2, -0.1, 0.01, self.law),
+            Fiber(0.3, 0.4, 0.02, self.law),
+            Fiber(0.1, -0.3, 0.015, self.law),
+        ))
+        eps0, kx, ky = 0.0002, 0.0004, -0.0003
+        old_x, old_y = 0.05, -0.02
+        new_x, new_y = -0.07, 0.08
+        dx, dy = new_x - old_x, new_y - old_y
+        shifted_eps0 = eps0 + kx * dy - ky * dx
+        old = section.evaluate(axial_strain=eps0, curvature_x=kx, curvature_y=ky,
+                               reference_x=old_x, reference_y=old_y)
+        new = section.evaluate(axial_strain=shifted_eps0, curvature_x=kx, curvature_y=ky,
+                               reference_x=new_x, reference_y=new_y)
+        inverse = ((1.0, -dy, dx), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
+        inverse_transpose = tuple(tuple(inverse[j][i] for j in range(3)) for i in range(3))
+
+        def multiply(left, right):
+            return tuple(tuple(sum(left[i][k] * right[k][j] for k in range(3))
+                               for j in range(3)) for i in range(3))
+
+        expected = multiply(multiply(inverse_transpose, old.tangent_stiffness), inverse)
+        for i in range(3):
+            for j in range(3):
+                self.assertAlmostEqual(new.tangent_stiffness[i][j], expected[i][j], places=7)
+
+
 if __name__ == "__main__":
     unittest.main()
