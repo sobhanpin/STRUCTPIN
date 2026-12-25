@@ -171,10 +171,29 @@ def slenderness(project, member_id):
     در این سرویس NOT_VERIFIABLE می‌ماند. بدون رکورد فولاد مقداری محاسبه نمی‌شود.
     """
     rec = project.steel_members.get(member_id)
-    if rec is None:
+    if rec is None or member_id not in project.members:
         return None
-    sec = project.sections[rec["section"]]
-    A = _finite_positive_calculation(sec["A"], "مساحت مقطع")
+    # A mechanics reference must never be calculated from a stale or conflicting
+    # steel record. design_member reports these issues separately; suppressing the
+    # derived value keeps the report from presenting invalid geometry as usable.
+    errors = [i for i in project.steel_member_issues()
+              if i.obj == member_id and i.severity == "error"]
+    if errors:
+        return None
+    section_id = rec.get("section")
+    sec = project.sections.get(section_id)
+    if sec is None:
+        return None
+    try:
+        area_value = sec["A"]
+        axis_values = (("y", "Iy", "effective_length_y"),
+                       ("z", "Iz", "effective_length_z"))
+        for _axis, inertia_key, length_key in axis_values:
+            if inertia_key not in sec or length_key not in rec:
+                return None
+    except (KeyError, TypeError):
+        return None
+    A = _finite_positive_calculation(area_value, "مساحت مقطع")
     out = {}
     for axis, inertia_key, length_key in (("y", "Iy", "effective_length_y"),
                                            ("z", "Iz", "effective_length_z")):
