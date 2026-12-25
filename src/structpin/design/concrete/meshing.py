@@ -160,3 +160,91 @@ def polygon_to_fiber_section(section, concrete_law, *, steel_law=None, subdivisi
                         abs_tol=math.ulp(expected_area) * 64.0):
         raise ValueError("مساحت خالص مش الیافی با مساحت مقطع همخوان نیست")
     return FiberSection(tuple(fibers), corrections)
+
+
+@dataclass(frozen=True)
+class MeshConvergenceReport:
+    subdivisions: tuple
+    responses: tuple
+    relative_errors: tuple
+    relative_tolerance: float
+    converged: bool
+    status: str = "MECHANICS_ONLY_NOT_DESIGN_CAPACITY"
+
+
+def _response_vector(response):
+    return (
+        response.axial_force,
+        response.moment_x,
+        response.moment_y,
+        *(value for row in response.tangent_stiffness for value in row),
+    )
+
+
+def assess_polygon_mesh_convergence(
+    section,
+    concrete_law,
+    *,
+    subdivisions=(0, 1, 2, 3),
+    steel_law=None,
+    axial_strain=0.0,
+    curvature_x=0.0,
+    curvature_y=0.0,
+    reference_x=0.0,
+    reference_y=0.0,
+    relative_tolerance=1e-3,
+    tangent_side="right",
+):
+    """Compare resultants and tangent stiffness across successively refined meshes.
+
+    The report is a numerical mesh-sensitivity indicator only. Passing it is not
+    proof of constitutive validity, physical convergence, or code compliance.
+    """
+    if not isinstance(section, PolygonConcreteSection):
+        raise TypeError("section باید PolygonConcreteSection باشد")
+    try:
+        levels = tuple(subdivisions)
+    except TypeError as exc:
+        raise ValueError("سطوح ریزسازی باید دنباله‌ای از اعداد صحیح باشد") from exc
+    if len(levels) < 2:
+        raise ValueError("برای ارزیابی همگرایی دست‌کم دو سطح ریزسازی لازم است")
+    if any(not isinstance(level, int) or isinstance(level, bool) or not 0 <= level <= 6
+           for level in levels):
+        raise ValueError("هر سطح ریزسازی باید عدد صحیح بین صفر و شش باشد")
+    if any(right <= left for left, right in zip(levels, levels[1:])):
+        raise ValueError("سطوح ریزسازی باید اکیداً صعودی باشند")
+    tolerance = _finite(relative_tolerance, "تلورانس نسبی همگرایی")
+    if tolerance <= 0.0:
+        raise ValueError("تلورانس نسبی همگرایی باید مثبت باشد")
+
+    responses = []
+    vectors = []
+    for level in levels:
+        fiber_section = polygon_to_fiber_section(
+            section, concrete_law, steel_law=steel_law, subdivisions=level,
+        )
+        response = fiber_section.evaluate(
+            axial_strain=axial_strain,
+            curvature_x=curvature_x,
+            curvature_y=curvature_y,
+            reference_x=reference_x,
+            reference_y=reference_y,
+            tangent_side=tangent_side,
+        )
+        responses.append(response)
+        vectors.append(_response_vector(response))
+
+    errors = [None]
+    for previous, current in zip(vectors, vectors[1:]):
+        difference = _finite(
+            math.hypot(*(new - old for old, new in zip(previous, current))),
+            "اختلاف پاسخ دو مش",
+        )
+        previous_norm = _finite(math.hypot(*previous), "هنجار پاسخ مش قبلی")
+        current_norm = _finite(math.hypot(*current), "هنجار پاسخ مش فعلی")
+        scale = max(previous_norm, current_norm, math.ulp(1.0))
+        errors.append(_finite(difference / scale, "خطای نسبی مش"))
+    converged = errors[-1] <= tolerance
+    return MeshConvergenceReport(
+        levels, tuple(responses), tuple(errors), tolerance, converged,
+    )

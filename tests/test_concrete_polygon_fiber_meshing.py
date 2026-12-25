@@ -2,6 +2,7 @@ import unittest
 
 from structpin.design.concrete import (
     PolygonConcreteSection, StressStrainLaw, polygon_to_fiber_section,
+    assess_polygon_mesh_convergence,
 )
 
 
@@ -83,6 +84,29 @@ class PolygonFiberMeshingTests(unittest.TestCase):
         )
         self.assertAlmostEqual(result.response.axial_force, 0.0, delta=1e-6)
         self.assertEqual(result.status, "MECHANICS_ONLY_NOT_DESIGN_CAPACITY")
+
+    def test_mesh_convergence_report_tracks_refinement_and_stiffness(self):
+        section = PolygonConcreteSection(((0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)))
+        report = assess_polygon_mesh_convergence(
+            section, self.law, subdivisions=(0, 1, 2, 3),
+            axial_strain=0.001, relative_tolerance=0.05,
+        )
+        self.assertEqual(report.subdivisions, (0, 1, 2, 3))
+        self.assertEqual(report.relative_errors[0], None)
+        self.assertLess(report.relative_errors[-1], report.relative_errors[1])
+        self.assertTrue(report.converged)
+        self.assertEqual(len(report.responses), 4)
+
+    def test_mesh_convergence_rejects_invalid_level_sequences_and_tolerance(self):
+        section = PolygonConcreteSection(((0.0, 0.0), (1.0, 0.0), (0.0, 1.0)))
+        for levels in ((1,), (2, 1), (0, 0), (0, 7), (False, 1)):
+            with self.subTest(levels=levels):
+                with self.assertRaises(ValueError):
+                    assess_polygon_mesh_convergence(section, self.law, subdivisions=levels)
+        with self.assertRaises(ValueError):
+            assess_polygon_mesh_convergence(
+                section, self.law, relative_tolerance=0.0,
+            )
 
     def test_invalid_subdivision_or_law_is_rejected(self):
         section = PolygonConcreteSection(((0.0, 0.0), (1.0, 0.0), (0.0, 1.0)))
