@@ -9,6 +9,9 @@ from structpin.design.steel.bolt_group_mechanics import (
     BoltGroupResponse,
     analyze_elastic_bolt_group,
     analyze_elastic_bolt_group_axial,
+    analyze_elastic_bolt_group_combined,
+    BoltCombinedForce,
+    BoltGroupCombinedResponse,
 )
 
 __all__ = [
@@ -18,4 +21,7 @@ __all__ = [
     "BoltGroupResponse",
     "analyze_elastic_bolt_group",
     "analyze_elastic_bolt_group_axial",
+    "analyze_elastic_bolt_group_combined",
+    "BoltCombinedForce",
+    "BoltGroupCombinedResponse",
 ]

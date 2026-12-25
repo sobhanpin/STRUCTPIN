@@ -279,3 +279,69 @@ def analyze_elastic_bolt_group_axial(
         axial, mx, my, recovered_axial, recovered_mx, recovered_my,
         geometry.source.is_test_data,
     )
+
+
+@dataclass(frozen=True)
+class BoltCombinedForce:
+    hole_id: str
+    axial_force_N: float
+    shear_x_N: float
+    shear_y_N: float
+    resultant_shear_N: float
+    resultant_force_N: float
+
+
+@dataclass(frozen=True)
+class BoltGroupCombinedResponse:
+    member_id: str
+    geometry_sha256: str
+    bolt_forces: tuple
+    axial_response: BoltGroupAxialResponse
+    shear_response: BoltGroupResponse
+    is_test_data: bool
+    status: str = STATUS_MECHANICS_ONLY
+
+
+def analyze_elastic_bolt_group_combined(
+    geometry,
+    *,
+    axial_force_N=0.0,
+    moment_x_Nm=0.0,
+    moment_y_Nm=0.0,
+    shear_x_N=0.0,
+    shear_y_N=0.0,
+    moment_z_Nm=0.0,
+):
+    """Combine equal-stiffness axial/biaxial and in-plane shear/torsion mechanics."""
+    axial = analyze_elastic_bolt_group_axial(
+        geometry,
+        axial_force_N=axial_force_N,
+        moment_x_Nm=moment_x_Nm,
+        moment_y_Nm=moment_y_Nm,
+    )
+    shear = analyze_elastic_bolt_group(
+        geometry,
+        shear_x_N=shear_x_N,
+        shear_y_N=shear_y_N,
+        moment_z_Nm=moment_z_Nm,
+    )
+    if tuple(item.hole_id for item in axial.bolt_forces) != tuple(
+        item.hole_id for item in shear.bolt_forces
+    ):
+        raise ValueError("ترتیب/هویت سوراخ‌ها در پاسخ محوری و برشی یکسان نیست")
+    combined = tuple(
+        BoltCombinedForce(
+            axial_force.hole_id,
+            axial_force.axial_force_N,
+            shear_force.shear_x_N,
+            shear_force.shear_y_N,
+            shear_force.resultant_shear_N,
+            _finite(math.hypot(axial_force.axial_force_N, shear_force.resultant_shear_N),
+                    "برآیند نیروی کل پیچ"),
+        )
+        for axial_force, shear_force in zip(axial.bolt_forces, shear.bolt_forces)
+    )
+    return BoltGroupCombinedResponse(
+        geometry.member_id, geometry.digest(), combined, axial, shear,
+        geometry.source.is_test_data,
+    )

@@ -1,3 +1,4 @@
+import math
 import unittest
 
 from structpin.design.steel.connection_geometry import (
@@ -93,6 +94,30 @@ class ElasticBoltGroupMechanicsTests(unittest.TestCase):
 
 
 
+
+    def test_combined_axial_biaxial_and_shear_torsion_response(self):
+        from structpin.design.steel.bolt_group_mechanics import analyze_elastic_bolt_group_combined
+        geometry = bolt_geometry(((-0.05, -0.05), (0.05, -0.05),
+                                  (-0.05, 0.05), (0.05, 0.05)))
+        result = analyze_elastic_bolt_group_combined(
+            geometry, axial_force_N=40000.0, moment_x_Nm=1000.0,
+            moment_y_Nm=-500.0, shear_x_N=12000.0,
+            shear_y_N=-8000.0, moment_z_Nm=2500.0,
+        )
+        self.assertEqual(len(result.bolt_forces), 4)
+        self.assertEqual(result.status, STATUS_MECHANICS_ONLY)
+        self.assertTrue(result.is_test_data)
+        self.assertAlmostEqual(result.axial_response.recovered_axial_force_N, 40000.0)
+        self.assertAlmostEqual(result.axial_response.recovered_moment_x_Nm, 1000.0)
+        self.assertAlmostEqual(result.axial_response.recovered_moment_y_Nm, -500.0)
+        self.assertAlmostEqual(result.shear_response.recovered_shear_x_N, 12000.0)
+        self.assertAlmostEqual(result.shear_response.recovered_shear_y_N, -8000.0)
+        self.assertAlmostEqual(result.shear_response.recovered_moment_z_Nm, 2500.0)
+        for bolt in result.bolt_forces:
+            self.assertAlmostEqual(
+                bolt.resultant_force_N,
+                math.hypot(bolt.axial_force_N, bolt.resultant_shear_N),
+            )
 
     def test_axial_force_is_shared_equally_without_moment(self):
         geometry = bolt_geometry(((0.0, 0.0), (0.1, 0.0)))
