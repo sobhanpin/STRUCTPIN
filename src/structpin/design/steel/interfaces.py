@@ -119,6 +119,7 @@ class CapacityResult:
     ratio: float = field(init=False)
     provenance: object = None        # CalculationProvenance؛ فقط دروازهٔ محاسبه این را پر می‌کند
     gate_seal: str = ""              # مهر HMAC دروازه روی همهٔ فیلدها؛ بدون آن نتیجه «دروازه‌ای» نیست
+    details: tuple = ()             # جزئیات مؤلفه‌ایِ مهرشده برای گزارش‌هایی با چند حالت حدی
 
     def __post_init__(self):
         capacity = _finite_capacity_number(self.capacity, "ظرفیت")
