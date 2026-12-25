@@ -492,6 +492,22 @@ class CorrelatedMechanicsReferenceTest(unittest.TestCase):
         with self.assertRaises(SpaceProjectError):
             design_member(project, "M1", names=("LC",))
 
+    def test_correlated_force_station_must_lie_within_member_length(self):
+        project = cantilever()
+        record(project)
+        valid = {"result": "LC", "x": 0.0, "side": "left",
+                 "N": 0.0, "Vy": 0.0, "Vz": 0.0, "T": 0.0, "My": 0.0, "Mz": 0.0}
+        for station in (-1e-9, L + 1e-9, 1e100):
+            with self.subTest(station=station):
+                with self.assertRaises(SpaceProjectError):
+                    correlated_mechanics_reference(
+                        project, "M1", ({**valid, "x": station},)
+                    )
+        result = correlated_mechanics_reference(
+            project, "M1", ({**valid, "x": L},)
+        )
+        self.assertEqual(result[0]["x"], L)
+
     def test_malformed_correlated_force_state_is_rejected_cleanly(self):
         project = cantilever()
         record(project)
