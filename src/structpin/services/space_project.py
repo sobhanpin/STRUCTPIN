@@ -660,29 +660,84 @@ class SpaceProject:
         del self.steel_members[member_id]
 
     def steel_member_issues(self):
-        """ناهمخوانی‌ها و ارجاعات نامعتبر رکوردهای فولادی. خطا = ناهمخوانی یا ارجاع شکسته؛ هشدار = داده غیررسمی."""
+        """ناهمخوانی‌ها و ارجاعات نامعتبر رکوردهای فولادی؛ دادهٔ دست‌کاری‌شده هرگز مبنای گزارش طراحی نیست."""
         issues = []
+        required = (
+            "section", "material", "reference", "effective_length_y", "effective_length_z",
+            "lateral_brace_y", "lateral_brace_z", "end_torsion_restraint",
+        )
         for mid, rec in sorted(self.steel_members.items()):
             if mid not in self.members:
                 issues.append(Issue("error", "steel_stale", mid, f"رکورد فولاد {mid} به عضو ناموجود ارجاع دارد"))
                 continue
+            if not isinstance(rec, dict):
+                issues.append(Issue("error", "steel_bad_record", mid, "ساختار رکورد فولاد باید دیکشنری باشد"))
+                continue
+
+            missing = [key for key in required if key not in rec]
+            if missing:
+                issues.append(Issue(
+                    "error", "steel_incomplete_record", mid,
+                    "کلیدهای ضروری رکورد فولاد موجود نیستند: " + "، ".join(missing),
+                ))
+
             member = self.members[mid]
-            if rec["section"] not in self.sections:
-                issues.append(Issue("error", "steel_bad_section", mid, f"مقطع {rec['section']} در پروژه نیست"))
-            if rec["material"] not in self.materials:
-                issues.append(Issue("error", "steel_bad_material", mid, f"مصالح {rec['material']} در پروژه نیست"))
-            if member["section"] != rec["section"]:
+            section_id = rec.get("section")
+            material_id = rec.get("material")
+            section_valid = isinstance(section_id, str) and bool(section_id.strip())
+            material_valid = isinstance(material_id, str) and bool(material_id.strip())
+
+            if not section_valid:
+                issues.append(Issue("error", "steel_bad_section_reference", mid,
+                                    "شناسهٔ مقطع رکورد فولاد باید متن غیرخالی باشد"))
+            elif section_id not in self.sections:
+                issues.append(Issue("error", "steel_bad_section", mid,
+                                    f"مقطع {section_id} در پروژه نیست"))
+            elif member.get("section") != section_id:
                 issues.append(Issue("error", "steel_section_conflict", mid,
-                                    f"مقطع رکورد ({rec['section']}) با مقطع عضو ({member['section']}) یکی نیست"))
-            if member["material"] != rec["material"]:
-                issues.append(Issue("error", "steel_material_conflict", mid,
-                                    f"مصالح رکورد ({rec['material']}) با مصالح عضو ({member['material']}) یکی نیست"))
-            if rec["section"] in self.sections:
+                                    f"مقطع رکورد ({section_id}) با مقطع عضو ({member.get('section')}) یکی نیست"))
+            else:
                 issues.append(Issue("warning", "steel_unverified_section", mid,
-                                    f"مقطع {rec['section']} داده ورودی کاربر است و منبع رسمی ندارد"))
-            if rec["material"] in self.materials:
+                                    f"مقطع {section_id} داده ورودی کاربر است و منبع رسمی ندارد"))
+
+            if not material_valid:
+                issues.append(Issue("error", "steel_bad_material_reference", mid,
+                                    "شناسهٔ مصالح رکورد فولاد باید متن غیرخالی باشد"))
+            elif material_id not in self.materials:
+                issues.append(Issue("error", "steel_bad_material", mid,
+                                    f"مصالح {material_id} در پروژه نیست"))
+            elif member.get("material") != material_id:
+                issues.append(Issue("error", "steel_material_conflict", mid,
+                                    f"مصالح رکورد ({material_id}) با مصالح عضو ({member.get('material')}) یکی نیست"))
+            else:
                 issues.append(Issue("warning", "steel_unverified_material", mid,
-                                    f"مصالح {rec['material']} داده ورودی کاربر است و منبع رسمی ندارد"))
+                                    f"مصالح {material_id} داده ورودی کاربر است و منبع رسمی ندارد"))
+
+            if rec.get("reference") != self.STEEL_REFERENCE:
+                issues.append(Issue("error", "steel_bad_reference", mid,
+                                    "محور مرجع رکورد فولاد پشتیبانی نمی‌شود یا تغییر کرده است"))
+
+            for key, label in (("effective_length_y", "طول مؤثر حول محور y"),
+                               ("effective_length_z", "طول مؤثر حول محور z")):
+                try:
+                    _positive(rec.get(key), label)
+                except SpaceProjectError as exc:
+                    issues.append(Issue("error", "steel_bad_effective_length", mid, str(exc)))
+
+            for key, label in (("lateral_brace_y", "مهار جانبی حول y"),
+                               ("lateral_brace_z", "مهار جانبی حول z"),
+                               ("end_torsion_restraint", "قید پیچشی انتهایی")):
+                if not isinstance(rec.get(key), bool):
+                    issues.append(Issue("error", "steel_bad_restraint_flag", mid,
+                                        f"{label} باید مقدار بولی صریح باشد"))
+
+            for key, label in (("section_modulus_y", "مدول مقطع الاستیک حول y"),
+                               ("section_modulus_z", "مدول مقطع الاستیک حول z")):
+                if key in rec and rec[key] is not None:
+                    try:
+                        _positive(rec[key], label)
+                    except SpaceProjectError as exc:
+                        issues.append(Issue("error", "steel_bad_section_modulus", mid, str(exc)))
         return issues
 
     # ---------- نمودار نیروهای داخلی ----------
