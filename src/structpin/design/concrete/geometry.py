@@ -183,3 +183,260 @@ class RectangularConcreteSection:
         )
         checked = tuple(_finite(value, name) for value, name in zip(values, names))
         return SectionGeometry(*checked)
+
+
+def _polygon_sum(values, name):
+    try:
+        return _finite(math.fsum(values), name)
+    except (OverflowError, ValueError) as exc:
+        raise ValueError(f"{name} خارج از محدودهٔ عددی است") from exc
+
+
+def _orientation(a, b, c):
+    return _finite(
+        _finite(b[0] - a[0], "اختلاف مختصات x")
+        * _finite(c[1] - a[1], "اختلاف مختصات y")
+        - _finite(b[1] - a[1], "اختلاف مختصات y")
+        * _finite(c[0] - a[0], "اختلاف مختصات x"),
+        "جهت‌گیری هندسی رأس‌ها",
+    )
+
+
+def _on_segment(a, b, point):
+    return (
+        min(a[0], b[0]) <= point[0] <= max(a[0], b[0])
+        and min(a[1], b[1]) <= point[1] <= max(a[1], b[1])
+    )
+
+
+def _segments_intersect(a, b, c, d):
+    o1, o2 = _orientation(a, b, c), _orientation(a, b, d)
+    o3, o4 = _orientation(c, d, a), _orientation(c, d, b)
+    if o1 == 0.0 and _on_segment(a, b, c):
+        return True
+    if o2 == 0.0 and _on_segment(a, b, d):
+        return True
+    if o3 == 0.0 and _on_segment(c, d, a):
+        return True
+    if o4 == 0.0 and _on_segment(c, d, b):
+        return True
+    return (o1 > 0.0) != (o2 > 0.0) and (o3 > 0.0) != (o4 > 0.0)
+
+
+def _polygon_contains_point(vertices, point):
+    winding = 0
+    for index, a in enumerate(vertices):
+        b = vertices[(index + 1) % len(vertices)]
+        orientation = _orientation(a, b, point)
+        if a[1] <= point[1] < b[1] and orientation > 0.0:
+            winding += 1
+        elif b[1] <= point[1] < a[1] and orientation < 0.0:
+            winding -= 1
+    return winding != 0
+
+
+def _distance_to_segment(point, a, b):
+    dx = _finite(b[0] - a[0], "طول ضلع چندضلعی x")
+    dy = _finite(b[1] - a[1], "طول ضلع چندضلعی y")
+    length_squared = _finite(dx * dx + dy * dy, "مربع طول ضلع چندضلعی")
+    if length_squared <= 0.0:
+        raise ValueError("ضلع چندضلعی نمی‌تواند طول صفر داشته باشد")
+    px = _finite(point[0] - a[0], "فاصلهٔ نقطه از ضلع x")
+    py = _finite(point[1] - a[1], "فاصلهٔ نقطه از ضلع y")
+    projection = _finite((px * dx + py * dy) / length_squared, "پارامتر تصویر روی ضلع")
+    projection = min(1.0, max(0.0, projection))
+    closest_x = _finite(a[0] + projection * dx, "نقطهٔ نزدیک روی ضلع x")
+    closest_y = _finite(a[1] + projection * dy, "نقطهٔ نزدیک روی ضلع y")
+    return _finite(math.hypot(point[0] - closest_x, point[1] - closest_y),
+                   "فاصلهٔ نقطه تا ضلع")
+
+
+@dataclass(frozen=True)
+class PolygonConcreteSection:
+    """مقطع بتن‌آرمه با مرز خارجی چندضلعی ساده و میلگردهای دایره‌ای.
+
+    رأس‌ها به‌ترتیب دور مرز، در دستگاه محلی متر، داده می‌شوند. چندضلعی خودتقاطع
+    و حفره‌های داخلی پشتیبانی نمی‌شوند. تمام خواص صرفاً هندسی‌اند.
+    """
+    vertices: tuple
+    bars: tuple = ()
+
+    def __post_init__(self):
+        try:
+            raw_vertices = tuple(self.vertices)
+            if any(not isinstance(point, (tuple, list)) or len(point) != 2
+                   for point in raw_vertices):
+                raise ValueError("هر رأس باید دقیقاً جفت مختصات x و y باشد")
+            vertices = tuple(
+                (_finite(point[0], "مختصات رأس x"), _finite(point[1], "مختصات رأس y"))
+                for point in raw_vertices
+            )
+        except (TypeError, IndexError) as exc:
+            raise ValueError("هر رأس باید جفت مختصات x و y باشد") from exc
+        if len(vertices) > 1 and vertices[0] == vertices[-1]:
+            vertices = vertices[:-1]
+        if len(vertices) < 3 or len(set(vertices)) != len(vertices):
+            raise ValueError("چندضلعی باید دست‌کم سه رأس متمایز داشته باشد")
+        for index, a in enumerate(vertices):
+            b = vertices[(index + 1) % len(vertices)]
+            if a == b:
+                raise ValueError("رأس‌های متوالی چندضلعی نمی‌توانند یکسان باشند")
+        edge_count = len(vertices)
+        for i in range(edge_count):
+            a, b = vertices[i], vertices[(i + 1) % edge_count]
+            for j in range(i + 1, edge_count):
+                if j == i or j == (i + 1) % edge_count or (j + 1) % edge_count == i:
+                    continue
+                c, d = vertices[j], vertices[(j + 1) % edge_count]
+                if _segments_intersect(a, b, c, d):
+                    raise ValueError("مرز چندضلعی نباید خودتقاطع یا تماس غیرمجاور داشته باشد")
+        origin_x, origin_y = vertices[0]
+        local_vertices = tuple(
+            (_finite(x - origin_x, "مختصات محلی رأس x"),
+             _finite(y - origin_y, "مختصات محلی رأس y"))
+            for x, y in vertices
+        )
+        twice_area = _polygon_sum([
+            _finite(a[0] * b[1] - b[0] * a[1], "حاصل‌ضرب برداری ضلع")
+            for a, b in zip(local_vertices, local_vertices[1:] + local_vertices[:1])
+        ], "دوبرابر مساحت چندضلعی")
+        if twice_area == 0.0:
+            raise ValueError("مساحت چندضلعی باید مثبت باشد")
+        if twice_area < 0.0:
+            vertices = tuple(reversed(vertices))
+        bars = tuple(self.bars)
+        if any(not isinstance(bar, ReinforcingBar) for bar in bars):
+            raise TypeError("تمام اعضای bars باید ReinforcingBar باشند")
+        for index, bar in enumerate(bars):
+            center = (bar.x, bar.y)
+            radius = bar.diameter / _TWO
+            if not _polygon_contains_point(vertices, center):
+                raise ValueError(f"مرکز میلگرد {index} داخل چندضلعی بتن نیست")
+            edge_clearance = min(
+                _distance_to_segment(center, a, vertices[(i + 1) % len(vertices)])
+                for i, a in enumerate(vertices)
+            )
+            if edge_clearance < radius:
+                raise ValueError(f"میلگرد {index} از مرز چندضلعی خارج می‌شود")
+            for other_index, other in enumerate(bars[:index]):
+                minimum = _finite(radius + other.diameter / _TWO, "فاصلهٔ حداقل میلگردها")
+                if math.hypot(bar.x - other.x, bar.y - other.y) < minimum:
+                    raise ValueError(f"میلگردهای {other_index} و {index} هم‌پوشانی دارند")
+        object.__setattr__(self, "vertices", vertices)
+        object.__setattr__(self, "bars", bars)
+
+    def geometry(self):
+        origin_x, origin_y = self.vertices[0]
+        local_vertices = tuple(
+            (_finite(x - origin_x, "مختصات محلی رأس x"),
+             _finite(y - origin_y, "مختصات محلی رأس y"))
+            for x, y in self.vertices
+        )
+        edges = tuple(zip(local_vertices, local_vertices[1:] + local_vertices[:1]))
+        crosses = tuple(
+            _finite(a[0] * b[1] - b[0] * a[1], "حاصل‌ضرب برداری ضلع")
+            for a, b in edges
+        )
+        twice_area = _polygon_sum(crosses, "دوبرابر مساحت چندضلعی")
+        gross_area = _finite(twice_area / _TWO, "مساحت ناخالص چندضلعی")
+        gross_x_local = _finite(_polygon_sum([
+            _finite((a[0] + b[0]) * cross, "صورت مرکز سطح x")
+            for (a, b), cross in zip(edges, crosses)
+        ], "صورت مرکز سطح x") / (3.0 * twice_area), "مرکز سطح محلی x")
+        gross_y_local = _finite(_polygon_sum([
+            _finite((a[1] + b[1]) * cross, "صورت مرکز سطح y")
+            for (a, b), cross in zip(edges, crosses)
+        ], "صورت مرکز سطح y") / (3.0 * twice_area), "مرکز سطح محلی y")
+        gross_x = _finite(origin_x + gross_x_local, "مرکز سطح x")
+        gross_y = _finite(origin_y + gross_y_local, "مرکز سطح y")
+        ixx_origin = _finite(_polygon_sum([
+            _finite((a[1] * a[1] + a[1] * b[1] + b[1] * b[1]) * cross,
+                    "صورت ممان اینرسی x")
+            for (a, b), cross in zip(edges, crosses)
+        ], "ممان اینرسی چندضلعی x") / 12.0, "ممان اینرسی ناخالص x")
+        iyy_origin = _finite(_polygon_sum([
+            _finite((a[0] * a[0] + a[0] * b[0] + b[0] * b[0]) * cross,
+                    "صورت ممان اینرسی y")
+            for (a, b), cross in zip(edges, crosses)
+        ], "ممان اینرسی چندضلعی y") / 12.0, "ممان اینرسی ناخالص y")
+        ixy_origin = _finite(_polygon_sum([
+            _finite((2.0 * a[0] * a[1] + a[0] * b[1]
+                     + b[0] * a[1] + 2.0 * b[0] * b[1]) * cross,
+                    "صورت ممان حاصل‌ضرب")
+            for (a, b), cross in zip(edges, crosses)
+        ], "ممان حاصل‌ضرب چندضلعی") / 24.0, "ممان حاصل‌ضرب ناخالص")
+        gross_ixx = _finite(ixx_origin - gross_area * gross_y_local * gross_y_local,
+                            "ممان مرکزی ناخالص x")
+        gross_iyy = _finite(iyy_origin - gross_area * gross_x_local * gross_x_local,
+                            "ممان مرکزی ناخالص y")
+        gross_ixy = _finite(ixy_origin - gross_area * gross_x_local * gross_y_local,
+                            "ممان حاصل‌ضرب مرکزی ناخالص")
+
+        steel_area = _polygon_sum((bar.area for bar in self.bars), "مساحت فولاد")
+        if steel_area >= gross_area:
+            raise ValueError("مساحت فولاد باید از مساحت ناخالص مقطع کمتر باشد")
+        if steel_area:
+            steel_origin_x, steel_origin_y = self.bars[0].x, self.bars[0].y
+            steel_x = _finite(
+                steel_origin_x + _polygon_sum(
+                    (bar.area * (bar.x - steel_origin_x) for bar in self.bars),
+                    "گشتاور نسبی فولاد x",
+                ) / steel_area,
+                "مرکز فولاد x",
+            )
+            steel_y = _finite(
+                steel_origin_y + _polygon_sum(
+                    (bar.area * (bar.y - steel_origin_y) for bar in self.bars),
+                    "گشتاور نسبی فولاد y",
+                ) / steel_area,
+                "مرکز فولاد y",
+            )
+        else:
+            steel_x, steel_y = gross_x, gross_y
+        concrete_area = _finite(gross_area - steel_area, "مساحت بتن")
+        concrete_x = _finite(
+            gross_x - _polygon_sum(
+                (bar.area * (bar.x - gross_x) for bar in self.bars),
+                "گشتاور نسبی فولاد x",
+            ) / concrete_area,
+            "مرکز سطح بتن x",
+        )
+        concrete_y = _finite(
+            gross_y - _polygon_sum(
+                (bar.area * (bar.y - gross_y) for bar in self.bars),
+                "گشتاور نسبی فولاد y",
+            ) / concrete_area,
+            "مرکز سطح بتن y",
+        )
+
+        steel_ixx = steel_iyy = steel_ixy = 0.0
+        concrete_ixx, concrete_iyy, concrete_ixy = gross_ixx, gross_iyy, gross_ixy
+        for bar in self.bars:
+            area = bar.area
+            own_ixx, own_iyy = bar.centroidal_inertia
+            dx, dy = bar.x - gross_x, bar.y - gross_y
+            concrete_ixx = _finite(concrete_ixx - own_ixx - area * dy * dy,
+                                   "ممان بتن حول x پس از کسر میلگرد")
+            concrete_iyy = _finite(concrete_iyy - own_iyy - area * dx * dx,
+                                   "ممان بتن حول y پس از کسر میلگرد")
+            concrete_ixy = _finite(concrete_ixy - area * dx * dy,
+                                   "ممان حاصل‌ضرب بتن پس از کسر میلگرد")
+            sx, sy = bar.x - steel_x, bar.y - steel_y
+            steel_ixx = _finite(steel_ixx + own_ixx + area * sy * sy, "ممان فولاد حول x")
+            steel_iyy = _finite(steel_iyy + own_iyy + area * sx * sx, "ممان فولاد حول y")
+            steel_ixy = _finite(steel_ixy + area * sx * sy, "ممان حاصل‌ضرب فولاد")
+
+        cx, cy = concrete_x - gross_x, concrete_y - gross_y
+        concrete_ixx = _finite(concrete_ixx - concrete_area * cy * cy,
+                               "ممان مرکزی بتن حول x")
+        concrete_iyy = _finite(concrete_iyy - concrete_area * cx * cx,
+                               "ممان مرکزی بتن حول y")
+        concrete_ixy = _finite(concrete_ixy - concrete_area * cx * cy,
+                               "ممان حاصل‌ضرب مرکزی بتن")
+        values = (
+            concrete_area, concrete_x, concrete_y, concrete_ixx, concrete_iyy, concrete_ixy,
+            steel_area, steel_x, steel_y, steel_ixx, steel_iyy, steel_ixy,
+        )
+        return SectionGeometry(*(
+            _finite(value, "خاصیت هندسی چندضلعی") for value in values
+        ))

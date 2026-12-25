@@ -1,12 +1,12 @@
 """مدل‌های هندسی طراحی بتن؛ محاسبات آیین‌نامه‌ای تا تأیید منابع غیرفعال‌اند."""
 
-from .geometry import ReinforcingBar, RectangularConcreteSection, SectionGeometry
+from .geometry import ReinforcingBar, RectangularConcreteSection, PolygonConcreteSection, SectionGeometry
 from .fiber_section import Fiber, FiberSection, FiberState, SectionResponse, StressStrainLaw
 from .moment_curvature import (
     AxialEquilibriumPoint, MomentCurvatureCurve, solve_axial_equilibrium, trace_moment_curvature,
 )
 
-__all__ = ["ReinforcingBar", "RectangularConcreteSection", "SectionGeometry",
+__all__ = ["ReinforcingBar", "RectangularConcreteSection", "PolygonConcreteSection", "SectionGeometry",
            "Fiber", "FiberSection", "FiberState", "SectionResponse", "StressStrainLaw",
            "AxialEquilibriumPoint", "MomentCurvatureCurve", "solve_axial_equilibrium",
            "trace_moment_curvature"]

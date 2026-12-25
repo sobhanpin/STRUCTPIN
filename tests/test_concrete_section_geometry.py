@@ -1,8 +1,93 @@
 import math
 import unittest
 
-from structpin.design.concrete import ReinforcingBar, RectangularConcreteSection
+from structpin.design.concrete import ReinforcingBar, RectangularConcreteSection, PolygonConcreteSection
 
+
+class PolygonConcreteSectionTests(unittest.TestCase):
+
+    def test_polygon_rectangle_matches_existing_rectangle_model(self):
+        polygon = PolygonConcreteSection(((0.0, 0.0), (0.3, 0.0), (0.3, 0.5), (0.0, 0.5))).geometry()
+        rectangle = RectangularConcreteSection(0.3, 0.5).geometry()
+        self.assertAlmostEqual(polygon.concrete_area, rectangle.concrete_area)
+        self.assertAlmostEqual(polygon.concrete_centroid_x, rectangle.concrete_centroid_x)
+        self.assertAlmostEqual(polygon.concrete_centroid_y, rectangle.concrete_centroid_y)
+        self.assertAlmostEqual(polygon.concrete_ixx, rectangle.concrete_ixx)
+        self.assertAlmostEqual(polygon.concrete_iyy, rectangle.concrete_iyy)
+        self.assertAlmostEqual(polygon.concrete_ixy, rectangle.concrete_ixy)
+
+    def test_concave_l_section_area_and_centroid(self):
+        section = PolygonConcreteSection((
+            (0.0, 0.0), (2.0, 0.0), (2.0, 1.0),
+            (1.0, 1.0), (1.0, 2.0), (0.0, 2.0),
+        ))
+        result = section.geometry()
+        self.assertAlmostEqual(result.concrete_area, 3.0)
+        self.assertAlmostEqual(result.concrete_centroid_x, 5.0 / 6.0)
+        self.assertAlmostEqual(result.concrete_centroid_y, 5.0 / 6.0)
+
+    def test_large_coordinate_translation_preserves_polygon_properties(self):
+        vertices = ((0.0, 0.0), (2.0, 0.0), (2.0, 1.0),
+                    (1.0, 1.0), (1.0, 2.0), (0.0, 2.0))
+        base = PolygonConcreteSection(vertices).geometry()
+        shifted = PolygonConcreteSection(
+            tuple((x + 1e9, y - 1e9) for x, y in vertices)
+        ).geometry()
+        self.assertAlmostEqual(shifted.concrete_area, base.concrete_area)
+        self.assertAlmostEqual(shifted.concrete_centroid_x - 1e9, base.concrete_centroid_x)
+        self.assertAlmostEqual(shifted.concrete_centroid_y + 1e9, base.concrete_centroid_y)
+        self.assertAlmostEqual(shifted.concrete_ixx, base.concrete_ixx, places=7)
+        self.assertAlmostEqual(shifted.concrete_iyy, base.concrete_iyy, places=7)
+        self.assertAlmostEqual(shifted.concrete_ixy, base.concrete_ixy, places=7)
+
+    def test_clockwise_and_counterclockwise_vertex_orders_match(self):
+        ccw = PolygonConcreteSection(((0.0, 0.0), (2.0, 0.0), (2.0, 1.0),
+                                      (1.0, 1.0), (1.0, 2.0), (0.0, 2.0))).geometry()
+        cw = PolygonConcreteSection(tuple(reversed((
+            (0.0, 0.0), (2.0, 0.0), (2.0, 1.0),
+            (1.0, 1.0), (1.0, 2.0), (0.0, 2.0),
+        )))).geometry()
+        self.assertAlmostEqual(ccw.concrete_area, cw.concrete_area)
+        self.assertAlmostEqual(ccw.concrete_ixx, cw.concrete_ixx)
+        self.assertAlmostEqual(ccw.concrete_iyy, cw.concrete_iyy)
+        self.assertAlmostEqual(ccw.concrete_ixy, cw.concrete_ixy)
+
+    def test_polygon_reinforcement_is_subtracted_from_concrete(self):
+        bar = ReinforcingBar(0.5, 0.5, 0.1)
+        result = PolygonConcreteSection(
+            ((0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)), (bar,)
+        ).geometry()
+        self.assertAlmostEqual(result.steel_area, bar.area)
+        self.assertAlmostEqual(result.concrete_area, 4.0 - bar.area)
+        self.assertGreater(result.steel_ixx, 0.0)
+
+    def test_bar_outside_concave_region_or_crossing_boundary_is_rejected(self):
+        vertices = ((0.0, 0.0), (2.0, 0.0), (2.0, 1.0),
+                    (1.0, 1.0), (1.0, 2.0), (0.0, 2.0))
+        with self.assertRaises(ValueError):
+            PolygonConcreteSection(vertices, (ReinforcingBar(1.5, 1.5, 0.1),))
+        with self.assertRaises(ValueError):
+            PolygonConcreteSection(((0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)),
+                                   (ReinforcingBar(0.05, 0.5, 0.2),))
+
+    def test_polygon_vertex_shape_and_extreme_coordinates_are_rejected(self):
+        with self.assertRaises(ValueError):
+            PolygonConcreteSection(((0.0, 0.0, 1.0), (1.0, 0.0), (0.0, 1.0)))
+        with self.assertRaises(ValueError):
+            PolygonConcreteSection(((0.0, 0.0), (10**1000, 0.0), (0.0, 1.0)))
+
+    def test_self_intersecting_and_degenerate_polygons_are_rejected(self):
+        with self.assertRaises(ValueError):
+            PolygonConcreteSection(((0.0, 0.0), (1.0, 1.0), (0.0, 1.0), (1.0, 0.0)))
+        with self.assertRaises(ValueError):
+            PolygonConcreteSection(((0.0, 0.0), (1.0, 0.0), (2.0, 0.0)))
+
+    def test_duplicate_or_overlapping_reinforcement_is_rejected(self):
+        vertices = ((0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0))
+        with self.assertRaises(ValueError):
+            PolygonConcreteSection(vertices, (
+                ReinforcingBar(0.3, 0.3, 0.1), ReinforcingBar(0.35, 0.3, 0.1),
+            ))
 
 class ConcreteSectionGeometryTests(unittest.TestCase):
     def test_plain_rectangle_matches_centroid_and_inertias(self):
