@@ -5,7 +5,7 @@ import unittest
 
 from structpin.services.space_project import SpaceProject, SpaceProjectError
 from structpin.services.steel_design import (
-    FAIL, LIMIT_STATES, NOT_VERIFIABLE, PASS, _finite_positive_calculation, design_member, evaluate_check, steel_member_report_text, elastic_buckling_reference,
+    FAIL, LIMIT_STATES, NOT_VERIFIABLE, PASS, _finite_positive_calculation, design_member, evaluate_check, steel_member_report_text, elastic_buckling_reference, correlated_mechanics_reference,
 )
 
 L = 3.0
@@ -419,6 +419,50 @@ class CorrelatedMemberForceStateTest(unittest.TestCase):
         record(project)
         report = design_member(project, "M1")
         self.assertEqual(report.correlated_force_states, ())
+
+
+class CorrelatedMechanicsReferenceTest(unittest.TestCase):
+
+    def test_same_station_axial_biaxial_bending_shear_and_torsion(self):
+        project = cantilever()
+        record(project, section_modulus_y=2e-4, section_modulus_z=4e-4)
+        project.analyze()
+        report = design_member(project, "M1", names=("LC",))
+        self.assertTrue(report.correlated_mechanics_states)
+        state = next(row for row in report.correlated_mechanics_states
+                     if row["result"] == "LC" and row["x"] == 0.0)
+        source = next(row for row in report.correlated_force_states
+                      if row["result"] == state["result"] and row["x"] == state["x"]
+                      and row["side"] == state["side"])
+        self.assertAlmostEqual(state["axial_average_Pa"], abs(source["N"]) / 0.01)
+        self.assertAlmostEqual(state["flexural_y_abs_Pa"], abs(source["My"]) / 2e-4)
+        self.assertAlmostEqual(state["flexural_z_abs_Pa"], abs(source["Mz"]) / 4e-4)
+        self.assertAlmostEqual(state["normal_abs_upper_bound_Pa"],
+                               abs(source["N"]) / 0.01 + abs(source["My"]) / 2e-4
+                               + abs(source["Mz"]) / 4e-4)
+        self.assertAlmostEqual(state["average_resultant_shear_Pa"],
+                               math.hypot(source["Vy"], source["Vz"]) / 0.01)
+        G = 200e9 / (2.0 * (1.0 + 0.3))
+        self.assertAlmostEqual(state["shear_modulus_Pa"], G)
+        self.assertAlmostEqual(state["twist_rate_rad_per_m"], source["T"] / (G * 2e-4))
+        self.assertEqual(state["status"], "MECHANICS_ONLY_NOT_DESIGN_CAPACITY")
+        self.assertIn("کران بالای تنش نرمال", steel_member_report_text(report))
+        self.assertEqual(report.verdict, NOT_VERIFIABLE)
+
+    def test_missing_one_section_modulus_suppresses_normal_bound(self):
+        project = cantilever()
+        record(project, section_modulus_y=2e-4)
+        project.analyze()
+        report = design_member(project, "M1", names=("LC",))
+        self.assertTrue(report.correlated_mechanics_states)
+        self.assertTrue(all(row["normal_abs_upper_bound_Pa"] is None
+                            for row in report.correlated_mechanics_states))
+
+    def test_incomplete_analysis_does_not_expose_correlated_mechanics(self):
+        project = cantilever()
+        record(project, section_modulus_y=2e-4, section_modulus_z=4e-4)
+        report = design_member(project, "M1")
+        self.assertEqual(report.correlated_mechanics_states, ())
 
 
 if __name__ == "__main__":
