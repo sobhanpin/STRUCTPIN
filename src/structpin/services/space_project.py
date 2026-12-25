@@ -830,8 +830,11 @@ class SpaceProject:
         for name, record in steel_connection_definitions.items():
             project.add_steel_connection(name, record)
         if project.digest() != data["digest"]:
-            # An explicitly empty optional v2 section block normalizes to omission.
-            if definition.get("concrete_sections") != {} or project.concrete_sections:
+            normalized_definition = dict(definition)
+            for optional in ("concrete_sections", "steel_connections"):
+                if normalized_definition.get(optional) == {}:
+                    normalized_definition.pop(optional)
+            if sha256_text(strict_json(normalized_definition)) != project.digest():
                 raise SpaceProjectError("بازسازی تعریف پروژه با دیجست ذخیره‌شده همخوان نیست")
         for name, entry in data.get("results", {}).items():
             project.results[name] = _result_from_dict(entry)

@@ -55,11 +55,16 @@ class SteelConnectionProjectTests(unittest.TestCase):
         digest_before = project.digest()
         analysis_before = project.analysis_digest()
         project.add_steel_connection("K1", make_geometry())
+        project.add_concrete_section(
+            "C1", ((0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)),
+            concrete_law_points=((-0.01, -200e6), (0.0, 0.0), (0.01, 200e6)),
+        )
         self.assertNotEqual(project.digest(), digest_before)
         self.assertEqual(project.analysis_digest(), analysis_before)
         restored = SpaceProject.from_dict(project.to_dict())
         self.assertEqual(restored.digest(), project.digest())
         self.assertEqual(restored.steel_connections, project.steel_connections)
+        self.assertEqual(restored.concrete_sections, project.concrete_sections)
 
     def test_connection_blocks_member_removal_until_cascade_and_cascade_is_atomic(self):
         project = make_project()
