@@ -86,6 +86,12 @@ class FiberSectionTests(unittest.TestCase):
         self.assertAlmostEqual(result.tangent_stiffness[0][0], 38e9, places=3)
         self.assertEqual(result.fiber_states[-1].contribution, "area_correction")
         self.assertAlmostEqual(result.fiber_states[-1].force, -2e6, places=5)
+        self.assertAlmostEqual(result.fiber_states[-1].x, 0.0)
+        self.assertAlmostEqual(result.fiber_states[-1].y, 0.0)
+        self.assertAlmostEqual(result.fiber_states[-1].area, 0.1)
+        self.assertAlmostEqual(result.fiber_states[-1].signed_area, -0.1)
+        self.assertEqual(result.fiber_states[1].area_sign, 1)
+        self.assertAlmostEqual(result.fiber_states[1].signed_area, 0.1)
 
     def test_area_correction_response_is_invariant_to_reference_origin_shift(self):
         steel_law = StressStrainLaw(((-0.01, -2e9), (0.0, 0.0), (0.01, 2e9)))

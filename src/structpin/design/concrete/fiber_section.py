@@ -121,6 +121,14 @@ class FiberState:
     stress: float
     force: float
     contribution: str = "material"
+    x: float = 0.0
+    y: float = 0.0
+    area: float = 0.0
+    area_sign: int = 1
+
+    @property
+    def signed_area(self):
+        return self.area * self.area_sign
 
 
 @dataclass(frozen=True)
@@ -186,7 +194,8 @@ class FiberSection:
             axial_force = _finite(axial_force + force, "نیروی محوری مقطع")
             moment_x = _finite(moment_x + force * dy, "لنگر حول x")
             moment_y = _finite(moment_y - force * dx, "لنگر حول y")
-            states.append(FiberState(strain, stress, force, contribution))
+            states.append(FiberState(strain, stress, force, contribution,
+                                     fiber.x, fiber.y, fiber.area, 1))
             b = (1.0, dy, -dx)
             stiffness = _finite(sign * fiber.law.tangent_modulus(strain, side=tangent_side)
                                  * fiber.area, "سختی مماسی الیاف")
@@ -207,12 +216,13 @@ class FiberSection:
             axial_force = _finite(axial_force + force, "نیروی محوری مقطع")
             moment_x = _finite(moment_x + force * dy, "لنگر حول x")
             moment_y = _finite(moment_y - force * dx, "لنگر حول y")
-            states.append(FiberState(strain, stress, force, "area_correction"))
+            states.append(FiberState(strain, stress, force, "area_correction",
+                                     correction.x, correction.y, correction.area, -1))
             b = (1.0, dy, -dx)
             stiffness = _finite(-correction.law.tangent_modulus(strain, side=tangent_side)
                                  * correction.area, "سختی مماسی اصلاح سطح")
-            for row in range(3):
-                for column in range(3):
+            for row in range(len(dof_basis)):
+                for column in range(len(dof_basis)):
                     tangent[row][column] = _finite(
                         tangent[row][column] + stiffness * b[row] * b[column],
                         "درایهٔ سختی مماسی مقطع",

@@ -109,10 +109,11 @@ def _subdivide(triangle, levels):
 
 
 def polygon_to_fiber_section(section, concrete_law, *, steel_law=None, subdivisions=2):
-    """Triangulate an unreinforced polygon into equal-area centroid fibers.
+    """Triangulate a polygon into centroid fibers, with optional reinforcement.
 
-    Each subdivision level splits every triangle into four. This is a geometric
-    quadrature mesh, not a constitutive model or a code-prescribed mesh density.
+    Each subdivision level splits every triangle into four. Reinforcing bars add
+    positive steel fibers and matching negative concrete-area corrections at their
+    centroids. This is geometric quadrature, not a code-prescribed mesh density.
     """
     if not isinstance(section, PolygonConcreteSection):
         raise TypeError("section باید PolygonConcreteSection باشد")
