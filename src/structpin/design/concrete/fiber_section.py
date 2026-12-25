@@ -2,6 +2,8 @@
 
 تنش بر حسب پاسکال، مساحت بر حسب مترمربع، کرنش بی‌بعد و مختصات بر حسب متر است.
 قانون مصالح باید تمام بازهٔ کرنش مورد تحلیل را پوشش دهد؛ برون‌یابی انجام نمی‌شود.
+قرارداد تعمیم‌یافته: eps = eps0 + kx*dy - ky*dx و
+[N, Mx, My] = [ΣF, Σ(F*dy), -Σ(F*dx)]؛ بنابراین ماتریس مماسی متقارن است.
 """
 from dataclasses import dataclass
 import math
@@ -47,6 +49,21 @@ class StressStrainLaw:
                 return left[1] + fraction * (right[1] - left[1])
         raise ValueError("قانون مصالح برای کرنش داده‌شده بازهٔ معتبری ندارد")
 
+    def tangent_modulus(self, strain, *, side="right"):
+        """شیب قطعهٔ خطی در کرنش؛ در شکستگی، سمت چپ یا راست صریحاً انتخاب می‌شود."""
+        strain = _finite(strain, "کرنش")
+        if side not in ("left", "right"):
+            raise ValueError("side باید 'left' یا 'right' باشد")
+        if strain < self.points[0][0] or strain > self.points[-1][0]:
+            raise ValueError("کرنش خارج از بازهٔ قانون مصالح است")
+        candidates = []
+        for left, right in zip(self.points, self.points[1:]):
+            if left[0] <= strain <= right[0]:
+                candidates.append((right[1] - left[1]) / (right[0] - left[0]))
+        if not candidates:
+            raise ValueError("شیب مماسی برای کرنش داده‌شده موجود نیست")
+        return candidates[-1] if side == "right" else candidates[0]
+
 
 @dataclass(frozen=True)
 class Fiber:
@@ -73,11 +90,12 @@ class FiberState:
 
 @dataclass(frozen=True)
 class SectionResponse:
-    """برآیندها حول نقطهٔ مرجع؛ Mx=Σ(F·dy)، My=−Σ(F·dx)."""
+    """برآیندها و ماتریس مماسی حول نقطهٔ مرجع؛ ترتیب DOFها [eps0, kx, ky] است."""
     axial_force: float
     moment_x: float
     moment_y: float
     fiber_states: tuple
+    tangent_stiffness: tuple
 
 
 @dataclass(frozen=True)
@@ -94,24 +112,36 @@ class FiberSection:
         object.__setattr__(self, "fibers", fibers)
 
     def evaluate(self, *, axial_strain, curvature_x=0.0, curvature_y=0.0,
-                 reference_x=0.0, reference_y=0.0):
+                 reference_x=0.0, reference_y=0.0, tangent_side="right"):
         axial_strain = _finite(axial_strain, "کرنش محوری")
         curvature_x = _finite(curvature_x, "انحنای حول x")
         curvature_y = _finite(curvature_y, "انحنای حول y")
         reference_x = _finite(reference_x, "مختصات مرجع x")
         reference_y = _finite(reference_y, "مختصات مرجع y")
+        if tangent_side not in ("left", "right"):
+            raise ValueError("tangent_side باید 'left' یا 'right' باشد")
         axial_force = 0.0
         moment_x = 0.0
         moment_y = 0.0
+        tangent = [[0.0, 0.0, 0.0] for _ in range(3)]
         states = []
         for fiber in self.fibers:
             dx = fiber.x - reference_x
             dy = fiber.y - reference_y
-            strain = axial_strain + curvature_x * dy + curvature_y * dx
+            strain = axial_strain + curvature_x * dy - curvature_y * dx
             stress = fiber.law.stress(strain)
             force = stress * fiber.area
             axial_force += force
             moment_x += force * dy
             moment_y -= force * dx
             states.append(FiberState(strain, stress, force))
-        return SectionResponse(axial_force, moment_x, moment_y, tuple(states))
+
+            b = (1.0, dy, -dx)
+            stiffness = fiber.law.tangent_modulus(strain, side=tangent_side) * fiber.area
+            for row in range(3):
+                for column in range(3):
+                    tangent[row][column] += stiffness * b[row] * b[column]
+        return SectionResponse(
+            axial_force, moment_x, moment_y, tuple(states),
+            tuple(tuple(row) for row in tangent),
+        )

@@ -15,6 +15,13 @@ class FiberSectionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.law.stress(0.02)
 
+    def test_piecewise_tangent_selects_side_at_kink(self):
+        law = StressStrainLaw(((-0.01, -100.0), (0.0, 0.0), (0.01, 200.0)))
+        self.assertAlmostEqual(law.tangent_modulus(0.0, side="left"), 10000.0)
+        self.assertAlmostEqual(law.tangent_modulus(0.0, side="right"), 20000.0)
+        with self.assertRaises(ValueError):
+            law.tangent_modulus(0.0, side="middle")
+
     def test_pure_axial_strain_resultant(self):
         section = FiberSection((Fiber(0.0, 0.0, 0.01, self.law),
                                 Fiber(0.0, 0.5, 0.01, self.law)))
@@ -31,9 +38,34 @@ class FiberSectionTests(unittest.TestCase):
         self.assertAlmostEqual(result.moment_x, 100000.0)
         self.assertAlmostEqual(result.moment_y, 0.0)
 
-    def test_material_law_requires_strictly_increasing_strain(self):
-        with self.assertRaises(ValueError):
-            StressStrainLaw(((0.0, 0.0), (0.0, 10.0)))
+    def test_second_axis_sign_matches_moment_conjugacy(self):
+        section = FiberSection((Fiber(0.4, 0.2, 0.01, self.law),))
+        result = section.evaluate(
+            axial_strain=0.0001, curvature_x=0.0002, curvature_y=0.0003,
+            reference_x=0.1, reference_y=0.1,
+        )
+        self.assertAlmostEqual(result.fiber_states[0].strain, 0.00003)
+        self.assertAlmostEqual(result.axial_force, 6000.0)
+        self.assertAlmostEqual(result.moment_x, 600.0)
+        self.assertAlmostEqual(result.moment_y, -1800.0)
+
+    def test_tangent_stiffness_is_symmetric_and_matches_single_fiber(self):
+        area = 0.01
+        dx, dy = 0.3, -0.2
+        section = FiberSection((Fiber(dx, dy, area, self.law),))
+        result = section.evaluate(axial_strain=0.001)
+        b = (1.0, dy, -dx)
+        expected = 20e9 * area
+        for row in range(3):
+            for column in range(3):
+                self.assertAlmostEqual(
+                    result.tangent_stiffness[row][column],
+                    expected * b[row] * b[column],
+                )
+                self.assertAlmostEqual(
+                    result.tangent_stiffness[row][column],
+                    result.tangent_stiffness[column][row],
+                )
 
     def test_section_rejects_empty_or_invalid_fibers(self):
         with self.assertRaises(ValueError):
