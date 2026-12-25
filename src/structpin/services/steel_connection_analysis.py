@@ -75,7 +75,10 @@ def _validate_combined_response(geometry, response):
         raise ValueError("هویت یا ترتیب پیچ‌ها در پاسخ مکانیکی با هندسه یکسان نیست")
 
     def reconcile(actual, expected, label):
-        if not math.isfinite(actual) or not math.isclose(actual, expected, rel_tol=1e-9, abs_tol=1e-6):
+        if (isinstance(actual, bool) or not isinstance(actual, (int, float))
+                or isinstance(expected, bool) or not isinstance(expected, (int, float))
+                or not math.isfinite(actual) or not math.isfinite(expected)
+                or not math.isclose(actual, expected, rel_tol=1e-9, abs_tol=1e-6)):
             raise ValueError(f"تعادل {label} در پاسخ مکانیکی برقرار نیست")
 
     for actual, expected, label in (
@@ -88,12 +91,19 @@ def _validate_combined_response(geometry, response):
     ):
         reconcile(actual, expected, label)
 
-    for bolt in response.bolt_forces:
+    for bolt, axial_bolt, shear_bolt in zip(
+            response.bolt_forces, axial.bolt_forces, shear.bolt_forces):
         values = (bolt.axial_force_N, bolt.shear_x_N, bolt.shear_y_N,
                   bolt.resultant_shear_N, bolt.resultant_force_N)
         if any(isinstance(value, bool) or not isinstance(value, (int, float))
                or not math.isfinite(value) for value in values):
             raise ValueError("نیروی پیچ در پاسخ مکانیکی باید متناهی و عددی باشد")
+        reconcile(bolt.axial_force_N, axial_bolt.axial_force_N,
+                  f"نیروی محوری پیچ {bolt.hole_id}")
+        reconcile(bolt.shear_x_N, shear_bolt.shear_x_N, f"برش x پیچ {bolt.hole_id}")
+        reconcile(bolt.shear_y_N, shear_bolt.shear_y_N, f"برش y پیچ {bolt.hole_id}")
+        reconcile(bolt.resultant_shear_N, shear_bolt.resultant_shear_N,
+                  f"برآیند برش پیچ {bolt.hole_id}")
         reconcile(bolt.resultant_shear_N, math.hypot(bolt.shear_x_N, bolt.shear_y_N),
                   f"برآیند برش پیچ {bolt.hole_id}")
         reconcile(bolt.resultant_force_N, math.hypot(bolt.axial_force_N, bolt.resultant_shear_N),
