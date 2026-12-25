@@ -113,6 +113,15 @@ class CapacityContractTest(unittest.TestCase):
         self.assertAlmostEqual(res.ratio, 0.5)
         with self.assertRaises(ValueError):
             CapacityResult("chk", (), (), capacity=0.0, demand=1.0)
+        for bad in (float("nan"), float("inf"), -float("inf"), 10**1000, True):
+            with self.subTest(capacity=type(bad).__name__):
+                with self.assertRaises(ValueError):
+                    CapacityResult("chk", (), (), capacity=bad, demand=1.0)
+            with self.subTest(demand=type(bad).__name__):
+                with self.assertRaises(ValueError):
+                    CapacityResult("chk", (), (), capacity=10.0, demand=bad)
+        with self.assertRaises(ValueError):
+            CapacityResult("chk", (), (), capacity=1e-308, demand=1e308)
 
     def test_design_context_requires_active_verified_edition(self):
         """S4 (G-05): a context exists only for a pinned, active, verified edition, and dies with a change."""

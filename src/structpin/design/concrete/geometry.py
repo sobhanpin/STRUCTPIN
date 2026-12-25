@@ -21,9 +21,15 @@ def _positive(value, name):
 
 
 def _finite(value, name):
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"{name} باید عدد متناهی باشد")
-    return float(value)
+    try:
+        converted = float(value)
+    except (OverflowError, TypeError, ValueError) as exc:
+        raise ValueError(f"{name} باید عدد متناهی باشد") from exc
+    if not math.isfinite(converted):
+        raise ValueError(f"{name} باید عدد متناهی باشد")
+    return converted
 
 
 @dataclass(frozen=True)

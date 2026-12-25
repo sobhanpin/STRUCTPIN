@@ -80,6 +80,10 @@ class ElasticBucklingReferenceTests(unittest.TestCase):
         with self.assertRaises(SpaceProjectError):
             elastic_buckling_reference(project, "C1")
 
+        with self.assertRaises(SpaceProjectError):
+            from structpin.services.steel_design import slenderness
+            slenderness(project, "C1")
+
     def test_missing_steel_record_is_rejected(self):
         project = column()
         project.remove_steel_member("C1")

@@ -48,6 +48,18 @@ VERDICT_NOT_VERIFIABLE = "not_verifiable"   # کفایت تعیین نشده؛ �
 REPORT_SCHEMA = "structpin.steel.tension.report/1"
 
 
+def _finite_report_number(value, label):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{label} باید عدد متناهی باشد")
+    try:
+        converted = float(value)
+    except (OverflowError, TypeError, ValueError) as exc:
+        raise ValueError(f"{label} باید عدد متناهی باشد") from exc
+    if not math.isfinite(converted):
+        raise ValueError(f"{label} باید عدد متناهی باشد")
+    return converted
+
+
 def _force_unit():
     return canonical_unit_of("force")
 
@@ -156,8 +168,7 @@ def assemble_report(*, member_id, code_id, edition_id, method, date_basis, limit
     """
     if not isinstance(member_id, str) or not member_id.strip():
         raise ValueError("شناسهٔ عضو لازم است")
-    if isinstance(demand_N, bool) or not isinstance(demand_N, (int, float)) or not math.isfinite(demand_N):
-        raise ValueError("نیروی کششی باید عدد متناهی باشد")
+    demand_N = _finite_report_number(demand_N, "نیروی کششی")
     if demand_N < 0:
         raise ValueError("نیروی کششی منفی در ماژول کشش پذیرفته نیست (فشار پیاده‌سازی نشده)")
     states = _normalise_states(limit_states)

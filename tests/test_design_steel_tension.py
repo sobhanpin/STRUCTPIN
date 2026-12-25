@@ -475,6 +475,8 @@ class ContractTest(unittest.TestCase):
             self._assemble([self._comp(GROSS_YIELDING, 300000.0)], 1.0)            # missing NET
         with self.assertRaises(ValueError):
             self._assemble(comps, float("inf"))
+        with self.assertRaises(ValueError):
+            self._assemble(comps, 10**1000)
 
     def test_serialisation_of_a_contract_report_is_reproducible(self):
         comps = [self._comp(GROSS_YIELDING, 300000.0), self._comp(NET_RUPTURE, 200000.0)]

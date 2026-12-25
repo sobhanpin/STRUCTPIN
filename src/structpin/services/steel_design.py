@@ -149,10 +149,12 @@ def slenderness(project, member_id):
     if rec is None:
         return None
     sec = project.sections[rec["section"]]
-    A = sec["A"]
+    A = _finite_positive_calculation(sec["A"], "مساحت مقطع")
     out = {}
-    for axis, inertia, length in (("y", sec["Iy"], rec["effective_length_y"]),
-                                  ("z", sec["Iz"], rec["effective_length_z"])):
+    for axis, inertia_key, length_key in (("y", "Iy", "effective_length_y"),
+                                           ("z", "Iz", "effective_length_z")):
+        inertia = _finite_positive_calculation(sec[inertia_key], f"ممان اینرسی حول محور {axis}")
+        length = _finite_positive_calculation(rec[length_key], f"طول مؤثر حول محور {axis}")
         ratio = _finite_positive_calculation(inertia / A, f"نسبت I/A حول محور {axis}")
         r = _finite_positive_calculation(math.sqrt(ratio), f"شعاع ژیراسیون حول محور {axis}")
         slenderness_value = _finite_positive_calculation(length / r, f"نسبت لاغری حول محور {axis}")

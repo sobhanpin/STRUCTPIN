@@ -77,6 +77,12 @@ class ConcreteSectionGeometryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             section.geometry()
 
+    def test_arbitrarily_large_integer_dimensions_are_rejected_cleanly(self):
+        with self.assertRaises(ValueError):
+            RectangularConcreteSection(10**1000, 1.0)
+        with self.assertRaises(ValueError):
+            ReinforcingBar(0.0, 0.0, 10**1000)
+
     def test_overflowing_section_inertia_is_rejected_without_overflow_error(self):
         for width, height in ((1e-200, 1e200), (1e200, 1e-200)):
             with self.subTest(width=width, height=height):

@@ -7,6 +7,7 @@
 """
 
 from dataclasses import dataclass, field
+import math
 from typing import Protocol
 
 from structpin.codes.states import NotVerified
@@ -94,6 +95,19 @@ class DesignContext:
         return ed
 
 
+def _finite_capacity_number(value, label):
+    """Normalize public capacity-result numbers before ratios or provenance are created."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{label} باید عدد متناهی باشد")
+    try:
+        converted = float(value)
+    except (OverflowError, TypeError, ValueError) as exc:
+        raise ValueError(f"{label} باید عدد متناهی باشد") from exc
+    if not math.isfinite(converted):
+        raise ValueError(f"{label} باید عدد متناهی باشد")
+    return converted
+
+
 @dataclass
 class CapacityResult:
     """نتیجهٔ یک کنترل: مقدار ظرفیت، تقاضا، نسبت، و ارجاعات بند."""
@@ -107,9 +121,16 @@ class CapacityResult:
     gate_seal: str = ""              # مهر HMAC دروازه روی همهٔ فیلدها؛ بدون آن نتیجه «دروازه‌ای» نیست
 
     def __post_init__(self):
-        if self.capacity <= 0:
+        capacity = _finite_capacity_number(self.capacity, "ظرفیت")
+        demand = _finite_capacity_number(self.demand, "تقاضا")
+        if capacity <= 0.0:
             raise ValueError("ظرفیت باید مثبت باشد")
-        object.__setattr__(self, "ratio", self.demand / self.capacity)
+        if demand < 0.0:
+            raise ValueError("تقاضا نمی‌تواند منفی باشد")
+        ratio = _finite_capacity_number(demand / capacity, "نسبت تقاضا به ظرفیت")
+        object.__setattr__(self, "capacity", capacity)
+        object.__setattr__(self, "demand", demand)
+        object.__setattr__(self, "ratio", ratio)
 
     def require_formulas(self, context, registry, policy=None):
         """دروازهٔ G-21: هر شناسهٔ فرمول باید ثبت، بازبینی‌شده، و در زمینهٔ pin معتبر باشد.

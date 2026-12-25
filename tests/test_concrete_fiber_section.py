@@ -11,6 +11,12 @@ class FiberSectionTests(unittest.TestCase):
         self.assertAlmostEqual(self.law.stress(0.005), 100e6)
         self.assertAlmostEqual(self.law.stress(0.0), 0.0)
 
+    def test_arbitrarily_large_integer_inputs_are_rejected_cleanly(self):
+        with self.assertRaises(ValueError):
+            Fiber(10**1000, 0.0, 0.01, self.law)
+        with self.assertRaises(ValueError):
+            StressStrainLaw(((0.0, 0.0), (10**1000, 1.0)))
+
     def test_out_of_range_strain_is_rejected(self):
         with self.assertRaises(ValueError):
             self.law.stress(0.02)
