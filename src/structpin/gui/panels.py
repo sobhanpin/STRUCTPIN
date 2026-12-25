@@ -969,6 +969,7 @@ class ConcretePanel(QWidget):
     def show_report(self, report):
         solution = report.solution
         response = solution.response
+        envelope = getattr(report, "fiber_envelope", None)
         lines = [
             f"وضعیت: {report.status}",
             "ظرفیت طراحی: NOT_VERIFIABLE — هیچ PASS/FAIL آیین‌نامه‌ای صادر نشده است.",
@@ -980,6 +981,14 @@ class ConcretePanel(QWidget):
             f"تعداد تکرار حل تعادل: {solution.iterations}",
             f"الیاف/سهم‌ها: {len(response.fiber_states)}",
         ]
+        if envelope is not None:
+            lines.extend((
+                f"پوش تنش الیاف: {REGISTRY.convert(envelope.minimum_stress_Pa, 'Pa', 'MPa'):.6g} تا "
+                f"{REGISTRY.convert(envelope.maximum_stress_Pa, 'Pa', 'MPa'):.6g} MPa",
+                f"بازه کرنش الیاف: {envelope.minimum_strain:.6g} تا {envelope.maximum_strain:.6g}; "
+                f"بیشینه |ε| = {envelope.maximum_absolute_strain:.6g}",
+                "پوش نمونه‌برداری‌شده مکانیکی است و حد مقاومت نیست.",
+            ))
         axis = report.neutral_axis
         if axis is None:
             lines.append("محور خنثی یکتا ندارد (انحنای صفر).")

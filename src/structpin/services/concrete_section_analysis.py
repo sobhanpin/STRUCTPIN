@@ -39,6 +39,46 @@ class ConcreteLimitStateStatus:
 
 
 @dataclass(frozen=True)
+class FiberStressEnvelope:
+    """Global sampled constitutive response of positive material fibers; not a design limit."""
+    minimum_stress_Pa: float
+    maximum_stress_Pa: float
+    minimum_strain: float
+    maximum_strain: float
+    minimum_stress_location_m: tuple
+    maximum_stress_location_m: tuple
+    maximum_absolute_strain: float
+    maximum_absolute_strain_location_m: tuple
+
+
+def fiber_stress_envelope(response):
+    """Summarize material-fiber stress/strain extrema; exclude negative area corrections."""
+    states = tuple(
+        state for state in response.fiber_states
+        if getattr(state, "contribution", "material") == "material"
+    )
+    if not states:
+        return None
+    minimum_stress = min(states, key=lambda state: state.stress)
+    maximum_stress = max(states, key=lambda state: state.stress)
+    minimum_strain = min(states, key=lambda state: state.strain)
+    maximum_strain = max(states, key=lambda state: state.strain)
+    maximum_absolute_strain_state = max(states, key=lambda state: abs(state.strain))
+    return FiberStressEnvelope(
+        minimum_stress_Pa=minimum_stress.stress,
+        maximum_stress_Pa=maximum_stress.stress,
+        minimum_strain=minimum_strain.strain,
+        maximum_strain=maximum_strain.strain,
+        minimum_stress_location_m=(minimum_stress.x, minimum_stress.y),
+        maximum_stress_location_m=(maximum_stress.x, maximum_stress.y),
+        maximum_absolute_strain=abs(maximum_absolute_strain_state.strain),
+        maximum_absolute_strain_location_m=(
+            maximum_absolute_strain_state.x, maximum_absolute_strain_state.y,
+        ),
+    )
+
+
+@dataclass(frozen=True)
 class ConcreteSectionAnalysisReport:
     section_name: str
     geometry: object
@@ -46,6 +86,7 @@ class ConcreteSectionAnalysisReport:
     neutral_axis: object
     mesh_convergence: object
     limit_states: tuple
+    fiber_envelope: object = None
     status: str = "MECHANICS_ONLY_NOT_DESIGN_CAPACITY"
     capacity_status: str = "NOT_VERIFIABLE"
     reasons: tuple = (
@@ -118,6 +159,7 @@ def analyze_concrete_section(
         neutral_axis=neutral_axis,
         mesh_convergence=convergence,
         limit_states=tuple(ConcreteLimitStateStatus(*item) for item in CONCRETE_LIMIT_STATES),
+        fiber_envelope=fiber_stress_envelope(solution.response),
     )
 
 
@@ -177,6 +219,22 @@ def concrete_section_report_text(report):
             f"- بردار نرمال: ({axis.normal_x:.9g}, {axis.normal_y:.9g})",
             f"- زاویه: {axis.direction_angle_rad:.9g} rad",
             f"- فاصلهٔ علامت‌دار: {REGISTRY.convert(axis.signed_distance_from_reference, 'm', 'mm'):.9g} mm",
+        ))
+    envelope = report.fiber_envelope or fiber_stress_envelope(solution.response)
+    if envelope is not None:
+        min_x, min_y = envelope.minimum_stress_location_m
+        max_x, max_y = envelope.maximum_stress_location_m
+        lines.extend((
+            "",
+            "## پوش پاسخ تنش و کرنش الیاف (مکانیکی)",
+            "",
+            f"- کمینه تنش نمونه‌برداری‌شده: {REGISTRY.convert(envelope.minimum_stress_Pa, 'Pa', 'MPa'):.9g} MPa "
+            f"در ({REGISTRY.convert(min_x, 'm', 'mm'):.9g}, {REGISTRY.convert(min_y, 'm', 'mm'):.9g}) mm",
+            f"- بیشینه تنش نمونه‌برداری‌شده: {REGISTRY.convert(envelope.maximum_stress_Pa, 'Pa', 'MPa'):.9g} MPa "
+            f"در ({REGISTRY.convert(max_x, 'm', 'mm'):.9g}, {REGISTRY.convert(max_y, 'm', 'mm'):.9g}) mm",
+            f"- بازه کرنش الیاف: {envelope.minimum_strain:.9g} تا {envelope.maximum_strain:.9g}",
+            f"- بیشینه قدرمطلق کرنش نمونه‌برداری‌شده: {envelope.maximum_absolute_strain:.9g}",
+            "- این پوش فقط پاسخ نقاط انتگرال‌گیری با قوانین ورودی کاربر است؛ تنش سطحی پیوسته یا حد مقاومت آیین‌نامه‌ای نیست.",
         ))
     lines.extend((
         "",

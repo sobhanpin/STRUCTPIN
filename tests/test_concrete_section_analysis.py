@@ -49,12 +49,16 @@ class ConcreteSectionAnalysisServiceTests(unittest.TestCase):
         self.assertEqual(report.mesh_convergence.status, "MECHANICS_ONLY_NOT_DESIGN_CAPACITY")
         self.assertGreaterEqual(len(report.solution.response.fiber_states), 3)
         self.assertEqual(report.capacity_status, "NOT_VERIFIABLE")
+        self.assertIsNotNone(report.fiber_envelope)
+        self.assertGreater(report.fiber_envelope.maximum_absolute_strain, 0.0)
 
     def test_markdown_report_contains_mechanics_mesh_and_governance_limits(self):
         report = analyze_concrete_section(self.project(reinforced=True), "C1")
         text = concrete_section_report_text(report)
         self.assertIn("# گزارش تحلیل مکانیکی مقطع بتن", text)
         self.assertIn("حساسیت مش", text)
+        self.assertIn("پوش پاسخ تنش و کرنش الیاف", text)
+        self.assertIn("MPa", text)
         self.assertIn("NOT_VERIFIABLE", text)
         self.assertIn("هیچ PASS/FAIL", text)
 
