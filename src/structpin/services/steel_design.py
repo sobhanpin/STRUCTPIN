@@ -428,14 +428,33 @@ def correlated_mechanics_reference(project, member_id, force_states):
     shear_modulus = _finite_positive_calculation(
         elastic_modulus / (2.0 * (1.0 + poisson)), "مدول برشی الاستیک"
     )
+    torsional_rigidity = _finite_positive_calculation(
+        shear_modulus * torsion_constant, "سختی پیچشی GJ"
+    )
     sy = record.get("section_modulus_y")
     sz = record.get("section_modulus_z")
     sy = None if sy is None else _finite_positive_calculation(sy, "مدول مقطع حول y")
     sz = None if sz is None else _finite_positive_calculation(sz, "مدول مقطع حول z")
+    if not isinstance(force_states, (tuple, list)):
+        raise SpaceProjectError("حالت‌های نیروی هم‌زمان باید دنباله‌ای از رکوردها باشند")
     output = []
-    for state in force_states:
-        values = {key: _finite_number(state[key], f"نیروی هم‌زمان {key}")
-                  for key in ("N", "Vy", "Vz", "T", "My", "Mz")}
+    for index, state in enumerate(force_states):
+        if not isinstance(state, dict):
+            raise SpaceProjectError(f"حالت نیروی هم‌زمان شمارهٔ {index + 1} رکورد معتبر نیست")
+        result_name = state.get("result")
+        side = state.get("side")
+        if not isinstance(result_name, str) or not result_name.strip():
+            raise SpaceProjectError(f"شناسهٔ نتیجه در حالت نیروی شمارهٔ {index + 1} معتبر نیست")
+        if side not in ("left", "right"):
+            raise SpaceProjectError(f"سمت ایستگاه در حالت نیروی شمارهٔ {index + 1} معتبر نیست")
+        station = _finite_number(state.get("x"), "ایستگاه عضو")
+        try:
+            values = {key: _finite_number(state[key], f"نیروی هم‌زمان {key}")
+                      for key in ("N", "Vy", "Vz", "T", "My", "Mz")}
+        except (KeyError, TypeError) as exc:
+            raise SpaceProjectError(
+                f"حالت نیروی هم‌زمان شمارهٔ {index + 1} ناقص است"
+            ) from exc
         axial = _finite_number(abs(values["N"]) / area, "تنش محوری هم‌زمان")
         flex_y = None if sy is None else _finite_number(abs(values["My"]) / sy, "تنش خمشی هم‌زمان حول y")
         flex_z = None if sz is None else _finite_number(abs(values["Mz"]) / sz, "تنش خمشی هم‌زمان حول z")
@@ -444,11 +463,11 @@ def correlated_mechanics_reference(project, member_id, force_states):
             normal_bound = _finite_number(axial + flex_y + flex_z, "کران بالای تنش نرمال هم‌زمان")
         shear = _finite_number(math.hypot(values["Vy"], values["Vz"]) / area,
                                "تنش برشی میانگین هم‌زمان")
-        twist_rate = _finite_number(values["T"] / (shear_modulus * torsion_constant),
+        twist_rate = _finite_number(values["T"] / torsional_rigidity,
                                     "نرخ پیچش الاستیک موضعی")
         output.append({
-            "result": state["result"], "x": _finite_number(state["x"], "ایستگاه عضو"),
-            "side": state["side"], "axial_average_Pa": axial,
+            "result": result_name, "x": station,
+            "side": side, "axial_average_Pa": axial,
             "flexural_y_abs_Pa": flex_y, "flexural_z_abs_Pa": flex_z,
             "normal_abs_upper_bound_Pa": normal_bound,
             "average_resultant_shear_Pa": shear, "twist_rate_rad_per_m": twist_rate,
