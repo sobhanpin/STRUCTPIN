@@ -665,7 +665,7 @@ class SteelPanel(QWidget):
         self._last_report = None
         self._last_issues_text = ""
         self._loading = False
-        for control in (self.member, self.section, self.material):
+        for control in (self.section, self.material):
             control.currentIndexChanged.connect(self._invalidate_report)
         for control in (self.ly, self.lz, self.section_modulus_y, self.section_modulus_z):
             control.valueChanged.connect(self._invalidate_report)
