@@ -92,5 +92,39 @@ class FiberSectionTests(unittest.TestCase):
             section.evaluate(axial_strain=0.0)
 
 
+    def test_reference_origin_shift_preserves_fiber_strains_and_transforms_moments(self):
+        section = FiberSection((
+            Fiber(-0.2, -0.1, 0.01, self.law),
+            Fiber(0.3, 0.4, 0.02, self.law),
+            Fiber(0.1, -0.3, 0.015, self.law),
+        ))
+        eps0, kx, ky = 0.0002, 0.0004, -0.0003
+        old_x, old_y = 0.05, -0.02
+        new_x, new_y = -0.07, 0.08
+        original = section.evaluate(
+            axial_strain=eps0, curvature_x=kx, curvature_y=ky,
+            reference_x=old_x, reference_y=old_y,
+        )
+        shifted_eps0 = eps0 + kx * (new_y - old_y) - ky * (new_x - old_x)
+        shifted = section.evaluate(
+            axial_strain=shifted_eps0, curvature_x=kx, curvature_y=ky,
+            reference_x=new_x, reference_y=new_y,
+        )
+
+        for before, after in zip(original.fiber_states, shifted.fiber_states):
+            self.assertAlmostEqual(before.strain, after.strain)
+            self.assertAlmostEqual(before.stress, after.stress)
+            self.assertAlmostEqual(before.force, after.force)
+        self.assertAlmostEqual(shifted.axial_force, original.axial_force)
+        self.assertAlmostEqual(
+            shifted.moment_x,
+            original.moment_x - original.axial_force * (new_y - old_y),
+        )
+        self.assertAlmostEqual(
+            shifted.moment_y,
+            original.moment_y + original.axial_force * (new_x - old_x),
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
