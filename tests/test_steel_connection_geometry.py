@@ -149,6 +149,13 @@ class ConflictTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             _geometry(holes=dup)
 
+    def test_directly_constructed_hole_with_blank_identifier_is_refused(self):
+        invalid = cg.Hole(
+            "", cg.make_length(0.0, "mm"), cg.make_length(0.0, "mm"), cg.make_length(22.0, "mm")
+        )
+        with self.assertRaises(ValueError):
+            _geometry(holes=[invalid])
+
     def test_overlapping_holes_are_refused(self):
         with self.assertRaises(ValueError):
             _geometry(holes=_holes(spacing=10.0))
