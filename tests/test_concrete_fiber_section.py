@@ -1,7 +1,8 @@
 import unittest
 
 from structpin.design.concrete.fiber_section import (
-    Fiber, FiberCorrection, FiberSection, StressStrainLaw,
+    Fiber, FiberCorrection, FiberSection, NeutralAxis, StressStrainLaw,
+    neutral_axis_from_strain_plane,
 )
 
 
@@ -122,6 +123,27 @@ class FiberSectionTests(unittest.TestCase):
         self.assertAlmostEqual(shifted.axial_force, original.axial_force)
         self.assertAlmostEqual(shifted.moment_x, original.moment_x - original.axial_force * dy)
         self.assertAlmostEqual(shifted.moment_y, original.moment_y + original.axial_force * dx)
+
+    def test_neutral_axis_for_uniaxial_and_biaxial_strain_planes(self):
+        axis = neutral_axis_from_strain_plane(
+            0.0004, 0.002, 0.0, reference_x=1.0, reference_y=2.0,
+        )
+        self.assertIsInstance(axis, NeutralAxis)
+        self.assertAlmostEqual(axis.point_x, 1.0)
+        self.assertAlmostEqual(axis.point_y, 1.8)
+        self.assertAlmostEqual(axis.normal_x, 0.0)
+        self.assertAlmostEqual(axis.normal_y, 1.0)
+
+        biaxial = neutral_axis_from_strain_plane(0.0002, 0.003, 0.004)
+        self.assertAlmostEqual(
+            0.0002 + 0.003 * biaxial.point_y - 0.004 * biaxial.point_x, 0.0,
+        )
+        self.assertAlmostEqual(biaxial.curvature_magnitude, 0.005)
+
+    def test_neutral_axis_is_not_unique_for_uniform_strain_and_rejects_non_finite(self):
+        self.assertIsNone(neutral_axis_from_strain_plane(0.001, 0.0, 0.0))
+        with self.assertRaises(ValueError):
+            neutral_axis_from_strain_plane(0.0, float("inf"), 0.0)
 
     def test_area_corrections_cannot_remove_the_entire_positive_section(self):
         with self.assertRaises(ValueError):

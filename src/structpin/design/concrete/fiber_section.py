@@ -231,3 +231,45 @@ class FiberSection:
             axial_force, moment_x, moment_y, tuple(states),
             tuple(tuple(row) for row in tangent),
         )
+
+
+@dataclass(frozen=True)
+class NeutralAxis:
+    point_x: float
+    point_y: float
+    normal_x: float
+    normal_y: float
+    direction_angle_rad: float
+    signed_distance_from_reference: float
+    curvature_magnitude: float
+
+
+def neutral_axis_from_strain_plane(
+    axial_strain,
+    curvature_x,
+    curvature_y,
+    *,
+    reference_x=0.0,
+    reference_y=0.0,
+):
+    """Return the zero-strain line for eps=eps0+kx*(y-y0)-ky*(x-x0).
+
+    A zero-curvature plane has no unique neutral axis and returns None.
+    """
+    eps0 = _finite(axial_strain, "کرنش محوری")
+    kx = _finite(curvature_x, "انحنای حول x")
+    ky = _finite(curvature_y, "انحنای حول y")
+    x0 = _finite(reference_x, "مختصات مرجع x")
+    y0 = _finite(reference_y, "مختصات مرجع y")
+    magnitude = _finite(math.hypot(kx, ky), "بزرگی بردار انحنا")
+    if magnitude == 0.0:
+        return None
+    normal_x = _finite(-ky / magnitude, "بردار نرمال محور خنثی x")
+    normal_y = _finite(kx / magnitude, "بردار نرمال محور خنثی y")
+    distance = _finite(-eps0 / magnitude, "فاصلهٔ علامت‌دار محور خنثی")
+    point_x = _finite(x0 + distance * normal_x, "نقطهٔ محور خنثی x")
+    point_y = _finite(y0 + distance * normal_y, "نقطهٔ محور خنثی y")
+    angle = _finite(math.atan2(ky, kx), "زاویهٔ محور خنثی")
+    return NeutralAxis(
+        point_x, point_y, normal_x, normal_y, angle, distance, magnitude,
+    )
