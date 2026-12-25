@@ -1,6 +1,7 @@
 """گردش کار عضو فولادی: رکورد، تقاضا-ظرفیت، و اعتبارسنجی. تقاضا تحلیلی؛ ظرفیت رسمی وجود ندارد."""
 
 import json
+import math
 import unittest
 
 from structpin.services.space_project import SpaceProject, SpaceProjectError
