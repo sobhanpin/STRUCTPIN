@@ -100,7 +100,7 @@ class RectangularConcreteSection:
         object.__setattr__(self, "bars", bars)
 
     def geometry(self):
-        gross_area = self.width * self.height
+        gross_area = _finite(self.width * self.height, "مساحت ناخالص مقطع")
         gross_x = self.width / _TWO
         gross_y = self.height / _TWO
         steel_area = sum(bar.area for bar in self.bars)
