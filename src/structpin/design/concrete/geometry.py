@@ -99,8 +99,10 @@ class RectangularConcreteSection:
             for other_index, other in enumerate(bars[:index]):
                 dx = bar.x - other.x
                 dy = bar.y - other.y
-                minimum = radius + other.diameter / _TWO
-                if dx * dx + dy * dy < minimum * minimum:
+                minimum = _finite(radius + other.diameter / _TWO, "فاصلهٔ حداقل میلگردها")
+                # hypot avoids squaring large but finite coordinate differences (inf < inf is false).
+                center_distance = math.hypot(dx, dy)
+                if center_distance < minimum:
                     raise ValueError(f"میلگردهای {other_index} و {index} هم‌پوشانی دارند")
         object.__setattr__(self, "width", width)
         object.__setattr__(self, "height", height)

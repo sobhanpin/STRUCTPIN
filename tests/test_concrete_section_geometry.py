@@ -47,6 +47,30 @@ class ConcreteSectionGeometryTests(unittest.TestCase):
                 (ReinforcingBar(0.1, 0.1, 0.02), ReinforcingBar(0.11, 0.1, 0.02)),
             )
 
+    def test_large_finite_bar_coordinates_still_detect_overlap(self):
+        # Squaring both distances overflowed to infinity and previously hid the overlap.
+        with self.assertRaises(ValueError):
+            RectangularConcreteSection(
+                1.7e308, 1.7e308,
+                (
+                    ReinforcingBar(0.5e308, 0.5e308, 1.0e308),
+                    ReinforcingBar(1.2e308, 0.5e308, 1.0e308),
+                ),
+            )
+
+    def test_large_but_representable_bar_properties_avoid_intermediate_overflow(self):
+        bar = ReinforcingBar(0.0, 0.0, 1e77)
+        self.assertTrue(math.isfinite(bar.area))
+        ix, iy = bar.centroidal_inertia
+        self.assertTrue(math.isfinite(ix))
+        self.assertTrue(math.isfinite(iy))
+        self.assertAlmostEqual(ix, (math.pi / 64.0) * 1e308)
+
+    def test_large_but_representable_rectangle_inertia_avoids_intermediate_overflow(self):
+        result = RectangularConcreteSection(1e3, 1e102).geometry()
+        self.assertTrue(math.isfinite(result.concrete_ixx))
+        self.assertAlmostEqual(result.concrete_ixx, (1e3 / 12.0) * 1e306)
+
     def test_invalid_dimensions_and_bar_types_are_rejected(self):
         for width, height in ((0.0, 0.5), (0.3, -0.5), (math.inf, 0.5)):
             with self.assertRaises(ValueError):
