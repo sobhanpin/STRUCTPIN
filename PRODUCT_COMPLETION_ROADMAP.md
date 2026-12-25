@@ -415,3 +415,10 @@
 - Project loading now validates the steel-record container and required fields before reconstruction and converts malformed persisted records into a controlled `SpaceProjectError` rather than leaking `KeyError`/`TypeError`.
 - Regression coverage added for in-memory corruption, malformed identifiers, and malformed persisted records with a recomputed project digest. Tests have not been executed in this batch.
 - This closes a data-integrity gap in the steel design input gate; it does not implement resistance equations or enable code compliance verdicts.
+
+
+### Steel member input-property audit (2026-12-26)
+- The steel design gate now audits the mechanics properties used by the current member references: section `A`, `Iy`, `Iz`, `J` must be present, finite and positive; material `E` must be finite and positive; and isotropic `nu` must lie strictly inside the physical stability interval.
+- Corrupted or incomplete section/material dictionaries are reported as steel-design errors instead of allowing an apparently complete member report with missing mechanical references. The general structural analysis validation remains warning-oriented for steel-record issues, preserving the separation between analysis and design readiness.
+- Regression cases cover zero, negative, missing, non-finite and out-of-range property values. Tests have not been executed.
+- These are input-integrity requirements only; they do not supply steel strengths, section classifications, buckling resistances, or code capacities.
