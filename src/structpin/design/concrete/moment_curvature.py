@@ -166,3 +166,59 @@ def trace_moment_curvature(
         for value in values
     )
     return MomentCurvatureCurve(axis, target, values, points)
+
+
+@dataclass(frozen=True)
+class BiaxialMomentCurvatureCurve:
+    """منحنی مکانیکی خمش دومحوره در راستای انحنای تعیین‌شده توسط کاربر."""
+    angle_rad: float
+    target_axial_force_N: float
+    curvature_values: tuple
+    points: tuple
+    status: str = "MECHANICS_ONLY_NOT_DESIGN_CAPACITY"
+
+
+def trace_biaxial_moment_curvature(
+    section,
+    curvatures,
+    *,
+    angle_rad,
+    target_axial_force_N=0.0,
+    axial_strain_bounds,
+    reference_x=0.0,
+    reference_y=0.0,
+    force_tolerance_N=1e-6,
+    max_iterations=100,
+    tangent_side="right",
+):
+    """Trace biaxial moment-curvature response along a user-specified curvature angle.
+
+    The angle is in radians. No failure strain, ultimate limit, or code capacity
+    is inferred; the supplied material laws and strain bounds control the range.
+    """
+    angle = _finite(angle_rad, "زاویهٔ راستای انحنا بر حسب رادیان")
+    values = tuple(_finite(value, "انحنای دومحوره") for value in curvatures)
+    if not values:
+        raise ValueError("برای منحنی دومحوره دست‌کم یک مقدار انحنا لازم است")
+    target = _finite(target_axial_force_N, "نیروی محوری هدف")
+    try:
+        direction_x = _finite(math.cos(angle), "کسینوس زاویه")
+        direction_y = _finite(math.sin(angle), "سینوس زاویه")
+    except (OverflowError, ValueError) as exc:
+        raise ValueError("زاویهٔ راستای انحنا قابل محاسبه نیست") from exc
+    points = tuple(
+        solve_axial_equilibrium(
+            section,
+            curvature_x=_finite(value * direction_x, "انحنای حول x"),
+            curvature_y=_finite(value * direction_y, "انحنای حول y"),
+            target_axial_force_N=target,
+            axial_strain_bounds=axial_strain_bounds,
+            reference_x=reference_x,
+            reference_y=reference_y,
+            force_tolerance_N=force_tolerance_N,
+            max_iterations=max_iterations,
+            tangent_side=tangent_side,
+        )
+        for value in values
+    )
+    return BiaxialMomentCurvatureCurve(angle, target, values, points)

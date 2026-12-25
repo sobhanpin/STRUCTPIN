@@ -1,3 +1,4 @@
+import math
 import unittest
 
 from structpin.design.concrete.fiber_section import Fiber, FiberSection, StressStrainLaw
@@ -83,6 +84,36 @@ class MomentCurvatureEquilibriumTests(unittest.TestCase):
         )
         self.assertAlmostEqual(curve.points[0].response.moment_y, 100000.0, places=6)
         self.assertAlmostEqual(curve.points[0].response.moment_x, 0.0, places=6)
+
+    def test_biaxial_curve_traces_both_moment_components(self):
+        from structpin.design.concrete.moment_curvature import trace_biaxial_moment_curvature
+        section = FiberSection((
+            Fiber(-0.5, -0.5, 0.01, self.law),
+            Fiber(0.5, -0.5, 0.01, self.law),
+            Fiber(-0.5, 0.5, 0.01, self.law),
+            Fiber(0.5, 0.5, 0.01, self.law),
+        ))
+        curve = trace_biaxial_moment_curvature(
+            section, (0.001, -0.001), angle_rad=math.pi / 4.0,
+            axial_strain_bounds=(-0.001, 0.001),
+        )
+        self.assertAlmostEqual(curve.points[0].curvature_x, 0.001 / math.sqrt(2.0))
+        self.assertAlmostEqual(curve.points[0].curvature_y, 0.001 / math.sqrt(2.0))
+        self.assertGreater(curve.points[0].response.moment_x, 0.0)
+        self.assertGreater(curve.points[0].response.moment_y, 0.0)
+        self.assertAlmostEqual(curve.points[0].response.axial_force, 0.0, delta=1e-6)
+
+    def test_biaxial_curve_rejects_empty_or_non_finite_inputs(self):
+        from structpin.design.concrete.moment_curvature import trace_biaxial_moment_curvature
+        with self.assertRaises(ValueError):
+            trace_biaxial_moment_curvature(
+                self.section, (), angle_rad=0.0, axial_strain_bounds=(-0.001, 0.001),
+            )
+        with self.assertRaises(ValueError):
+            trace_biaxial_moment_curvature(
+                self.section, (0.001,), angle_rad=float("inf"),
+                axial_strain_bounds=(-0.001, 0.001),
+            )
 
     def test_curve_rejects_unknown_axis_and_empty_curvature_list(self):
         from structpin.design.concrete.moment_curvature import trace_moment_curvature
