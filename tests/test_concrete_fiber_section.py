@@ -87,6 +87,36 @@ class FiberSectionTests(unittest.TestCase):
         self.assertEqual(result.fiber_states[-1].contribution, "area_correction")
         self.assertAlmostEqual(result.fiber_states[-1].force, -2e6, places=5)
 
+    def test_area_correction_response_is_invariant_to_reference_origin_shift(self):
+        steel_law = StressStrainLaw(((-0.01, -2e9), (0.0, 0.0), (0.01, 2e9)))
+        section = FiberSection(
+            (
+                Fiber(-0.2, -0.1, 0.02, self.law),
+                Fiber(0.3, 0.4, 0.01, steel_law),
+            ),
+            (FiberCorrection(0.1, -0.3, 0.005, self.law),),
+        )
+        eps0, kx, ky = 0.0002, 0.0004, -0.0003
+        old_x, old_y = 0.05, -0.02
+        new_x, new_y = -0.07, 0.08
+        dx, dy = new_x - old_x, new_y - old_y
+        original = section.evaluate(
+            axial_strain=eps0, curvature_x=kx, curvature_y=ky,
+            reference_x=old_x, reference_y=old_y,
+        )
+        shifted = section.evaluate(
+            axial_strain=eps0 + kx * dy - ky * dx,
+            curvature_x=kx, curvature_y=ky,
+            reference_x=new_x, reference_y=new_y,
+        )
+        for before, after in zip(original.fiber_states, shifted.fiber_states):
+            self.assertAlmostEqual(before.strain, after.strain)
+            self.assertAlmostEqual(before.force, after.force)
+            self.assertEqual(before.contribution, after.contribution)
+        self.assertAlmostEqual(shifted.axial_force, original.axial_force)
+        self.assertAlmostEqual(shifted.moment_x, original.moment_x - original.axial_force * dy)
+        self.assertAlmostEqual(shifted.moment_y, original.moment_y + original.axial_force * dx)
+
     def test_area_corrections_cannot_remove_the_entire_positive_section(self):
         with self.assertRaises(ValueError):
             FiberSection(
@@ -173,11 +203,14 @@ class FiberSectionTests(unittest.TestCase):
 
 
     def test_tangent_stiffness_transforms_with_reference_origin(self):
-        section = FiberSection((
-            Fiber(-0.2, -0.1, 0.01, self.law),
-            Fiber(0.3, 0.4, 0.02, self.law),
-            Fiber(0.1, -0.3, 0.015, self.law),
-        ))
+        section = FiberSection(
+            (
+                Fiber(-0.2, -0.1, 0.01, self.law),
+                Fiber(0.3, 0.4, 0.02, self.law),
+                Fiber(0.1, -0.3, 0.015, self.law),
+            ),
+            (FiberCorrection(0.0, 0.2, 0.005, self.law),),
+        )
         eps0, kx, ky = 0.0002, 0.0004, -0.0003
         old_x, old_y = 0.05, -0.02
         new_x, new_y = -0.07, 0.08
