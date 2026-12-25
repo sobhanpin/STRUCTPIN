@@ -23,6 +23,7 @@ class SteelGrade:
     grade: str                     # مثلاً نام گرید طبق منبع رسمی
     standard: str                  # استانداردی که گرید را تعریف می‌کند (با منبع)
     _props: dict = field(default_factory=dict, init=False, repr=False)   # name -> BoundValue (داخلی)
+    is_test_data: bool = False
 
     @property
     def properties(self):
@@ -37,6 +38,8 @@ class SteelGrade:
             raise ValueError("ویژگی گرید باید BoundValue از bind_official / bind_non_code باشد")
         if bound.name != name:
             raise ValueError(f"نام مقدار {bound.name!r} با نام ویژگی {name!r} یکی نیست")
+        if (bound.origin is PropertyOrigin.SYNTHETIC) != self.is_test_data:
+            raise ValueError("داده آزمایشی و معتبر نباید در یک گرید مخلوط شوند")
         validate_bound_state(bound)
         candidate = dict(self._props)
         candidate[name] = bound
