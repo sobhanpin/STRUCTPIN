@@ -10,6 +10,7 @@
 """
 
 import math
+import sys
 from dataclasses import dataclass
 
 from structpin.unit_names import FORCE, MOMENT
@@ -246,7 +247,7 @@ def elastic_buckling_reference(project, member_id):
         radius = _finite_positive_calculation(math.sqrt(ratio), f"شعاع ژیراسیون حول محور {axis}")
         slenderness_value = _finite_positive_calculation(length / radius, f"نسبت لاغری حول محور {axis}")
         # Guard the square before multiplication so the overflow boundary is explicit.
-        if length > math.sqrt(__import__("sys").float_info.max):
+        if length > math.sqrt(sys.float_info.max):
             raise SpaceProjectError(f"مربع طول مؤثر حول محور {axis} خارج از محدودهٔ عددی است")
         length_squared = _finite_positive_calculation(length * length, f"مربع طول مؤثر حول محور {axis}")
         numerator = _finite_positive_calculation(math.pi ** 2 * E * inertia,
