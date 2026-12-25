@@ -575,11 +575,32 @@ def design_member(project, member_id, names=None, capacity_source=None, registry
     if rows and all(r.status in (PASS, FAIL) for r in rows):
         verdict = PASS if all(r.status == PASS for r in rows) else FAIL
     elastic_buckling = None
+    slenderness_reference = None
+    axial_reference = shear_reference = flexural_reference = None
+    correlated_reference = ()
     if record is not None and not conflicts:
-        try:
-            elastic_buckling = elastic_buckling_reference(project, member_id).as_dict()
-        except SpaceProjectError as exc:
-            reasons.append(f"مرجع کمانش محاسبه نشد: {exc}")
+        diagnostics = (
+            ("مرجع لاغری", lambda: slenderness(project, member_id)),
+            ("مرجع کمانش", lambda: elastic_buckling_reference(project, member_id).as_dict()),
+            ("مرجع تنش محوری", lambda: nominal_axial_stress_reference(project, member_id, demand)),
+            ("مرجع تنش برشی", lambda: nominal_shear_stress_reference(project, member_id, demand)),
+            ("مرجع تنش خمشی", lambda: nominal_flexural_stress_reference(project, member_id, demand)),
+            ("مراجع نیروهای هم‌زمان", lambda: correlated_mechanics_reference(
+                project, member_id, env.force_states) if env.complete else ()),
+        )
+        values = {}
+        for label, calculate in diagnostics:
+            try:
+                values[label] = calculate()
+            except SpaceProjectError as exc:
+                values[label] = None
+                reasons.append(f"{label} محاسبه نشد: {exc}")
+        slenderness_reference = values["مرجع لاغری"]
+        elastic_buckling = values["مرجع کمانش"]
+        axial_reference = values["مرجع تنش محوری"]
+        shear_reference = values["مرجع تنش برشی"]
+        flexural_reference = values["مرجع تنش خمشی"]
+        correlated_reference = values["مراجع نیروهای هم‌زمان"] or ()
     return DesignReport(
         member=member_id,
         complete=env.complete and record is not None and not conflicts,
@@ -589,17 +610,13 @@ def design_member(project, member_id, names=None, capacity_source=None, registry
         record_issues=record_issues,
         demand=demand,
         rows=tuple(rows),
-        slenderness=slenderness(project, member_id),
+        slenderness=slenderness_reference,
         elastic_buckling=elastic_buckling,
-        nominal_axial_stress=(nominal_axial_stress_reference(project, member_id, demand)
-                              if record is not None and not conflicts else None),
-        nominal_shear_stress=(nominal_shear_stress_reference(project, member_id, demand)
-                              if record is not None and not conflicts else None),
-        nominal_flexural_stress=(nominal_flexural_stress_reference(project, member_id, demand)
-                                 if record is not None and not conflicts else None),
+        nominal_axial_stress=axial_reference,
+        nominal_shear_stress=shear_reference,
+        nominal_flexural_stress=flexural_reference,
         correlated_force_states=env.force_states if env.complete else (),
-        correlated_mechanics_states=(correlated_mechanics_reference(project, member_id, env.force_states)
-                                     if env.complete and record is not None and not conflicts else ()),
+        correlated_mechanics_states=correlated_reference,
     )
 
 
