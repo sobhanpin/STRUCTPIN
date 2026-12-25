@@ -49,7 +49,7 @@ class SteelConnectionAnalysisReport:
     )
 
 
-def _validate_combined_response(geometry, response):
+def _validate_combined_response(geometry, response, expected_loads):
     """Treat the mechanics result as untrusted until identity and equilibrium reconcile."""
     if response.member_id != geometry.member_id:
         raise ValueError("شناسه عضو در پاسخ مکانیکی با هندسه یکسان نیست")
@@ -61,6 +61,8 @@ def _validate_combined_response(geometry, response):
 
     axial = response.axial_response
     shear = response.shear_response
+    if response.status != "MECHANICS_ONLY_NOT_DESIGN_CAPACITY" or axial.status != "MECHANICS_ONLY_NOT_DESIGN_CAPACITY" or shear.status != "MECHANICS_ONLY_NOT_DESIGN_CAPACITY":
+        raise ValueError("وضعیت پاسخ مکانیکی معتبر نیست")
     for component in (axial, shear):
         if component.member_id != geometry.member_id or component.geometry_sha256 != digest:
             raise ValueError("هویت هندسه در زیرپاسخ مکانیکی یکسان نیست")
@@ -82,6 +84,12 @@ def _validate_combined_response(geometry, response):
             raise ValueError(f"تعادل {label} در پاسخ مکانیکی برقرار نیست")
 
     for actual, expected, label in (
+        (axial.applied_axial_force_N, expected_loads["axial_force_N"], "بار محوری درخواستی"),
+        (axial.applied_moment_x_Nm, expected_loads["moment_x_Nm"], "لنگر x درخواستی"),
+        (axial.applied_moment_y_Nm, expected_loads["moment_y_Nm"], "لنگر y درخواستی"),
+        (shear.applied_shear_x_N, expected_loads["shear_x_N"], "برش x درخواستی"),
+        (shear.applied_shear_y_N, expected_loads["shear_y_N"], "برش y درخواستی"),
+        (shear.applied_moment_z_Nm, expected_loads["moment_z_Nm"], "پیچش z درخواستی"),
         (axial.recovered_axial_force_N, axial.applied_axial_force_N, "نیروی محوری"),
         (axial.recovered_moment_x_Nm, axial.applied_moment_x_Nm, "لنگر x"),
         (axial.recovered_moment_y_Nm, axial.applied_moment_y_Nm, "لنگر y"),
@@ -141,7 +149,7 @@ def analyze_steel_connection(
             shear_y_N=shear_y_N,
             moment_z_Nm=moment_z_Nm,
         )
-        _validate_combined_response(geometry, response)
+        _validate_combined_response(geometry, response, {"axial_force_N": axial_force_N, "moment_x_Nm": moment_x_Nm, "moment_y_Nm": moment_y_Nm, "shear_x_N": shear_x_N, "shear_y_N": shear_y_N, "moment_z_Nm": moment_z_Nm})
     except (AttributeError, KeyError, TypeError, ValueError, OverflowError) as exc:
         raise SpaceProjectError(
             f"تحلیل مکانیکی اتصال {connection_name!r} ناموفق بود: {exc}"
