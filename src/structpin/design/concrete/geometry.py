@@ -15,9 +15,10 @@ _SIXTY_FOUR = 64.0
 
 
 def _positive(value, name):
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
+    value = _finite(value, name)
+    if value <= 0.0:
         raise ValueError(f"{name} باید عدد متناهی و مثبت بر حسب متر باشد")
-    return float(value)
+    return value
 
 
 def _finite(value, name):
