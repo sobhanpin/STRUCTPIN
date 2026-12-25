@@ -14,6 +14,7 @@ from structpin.design.concrete import (
     solve_section_equilibrium,
 )
 from structpin.services.space_project import SpaceProjectError
+from structpin.units import REGISTRY
 
 
 CONCRETE_LIMIT_STATES = (
@@ -138,31 +139,31 @@ def concrete_section_report_text(report):
         "",
         "| کمیت | مقدار | واحد |",
         "|---|---:|---|",
-        f"| مساحت بتن | {geometry.concrete_area:.9g} | m² |",
-        f"| مرکز سطح بتن x | {geometry.concrete_centroid_x:.9g} | m |",
-        f"| مرکز سطح بتن y | {geometry.concrete_centroid_y:.9g} | m |",
-        f"| Ixx بتن | {geometry.concrete_ixx:.9g} | m⁴ |",
-        f"| Iyy بتن | {geometry.concrete_iyy:.9g} | m⁴ |",
-        f"| Ixy بتن | {geometry.concrete_ixy:.9g} | m⁴ |",
-        f"| مساحت فولاد | {geometry.steel_area:.9g} | m² |",
-        f"| مرکز سطح فولاد x | {geometry.steel_centroid_x:.9g} | m |",
-        f"| مرکز سطح فولاد y | {geometry.steel_centroid_y:.9g} | m |",
-        f"| Ixx فولاد | {geometry.steel_ixx:.9g} | m⁴ |",
-        f"| Iyy فولاد | {geometry.steel_iyy:.9g} | m⁴ |",
-        f"| Ixy فولاد | {geometry.steel_ixy:.9g} | m⁴ |",
+        f"| مساحت بتن | {REGISTRY.convert(geometry.concrete_area, 'm2', 'mm2'):.9g} | mm² |",
+        f"| مرکز سطح بتن x | {REGISTRY.convert(geometry.concrete_centroid_x, 'm', 'mm'):.9g} | mm |",
+        f"| مرکز سطح بتن y | {REGISTRY.convert(geometry.concrete_centroid_y, 'm', 'mm'):.9g} | mm |",
+        f"| Ixx بتن | {REGISTRY.convert(geometry.concrete_ixx, 'm4', 'mm4'):.9g} | mm⁴ |",
+        f"| Iyy بتن | {REGISTRY.convert(geometry.concrete_iyy, 'm4', 'mm4'):.9g} | mm⁴ |",
+        f"| Ixy بتن | {REGISTRY.convert(geometry.concrete_ixy, 'm4', 'mm4'):.9g} | mm⁴ |",
+        f"| مساحت فولاد | {REGISTRY.convert(geometry.steel_area, 'm2', 'mm2'):.9g} | mm² |",
+        f"| مرکز سطح فولاد x | {REGISTRY.convert(geometry.steel_centroid_x, 'm', 'mm'):.9g} | mm |",
+        f"| مرکز سطح فولاد y | {REGISTRY.convert(geometry.steel_centroid_y, 'm', 'mm'):.9g} | mm |",
+        f"| Ixx فولاد | {REGISTRY.convert(geometry.steel_ixx, 'm4', 'mm4'):.9g} | mm⁴ |",
+        f"| Iyy فولاد | {REGISTRY.convert(geometry.steel_iyy, 'm4', 'mm4'):.9g} | mm⁴ |",
+        f"| Ixy فولاد | {REGISTRY.convert(geometry.steel_ixy, 'm4', 'mm4'):.9g} | mm⁴ |",
         "",
         "## تعادل و پاسخ مکانیکی",
         "",
-        f"- نیروی هدف N: {solution.response.axial_force + solution.residual_axial_N:.9g} N",
-        f"- لنگر هدف Mx: {solution.response.moment_x + solution.residual_moment_x_Nm:.9g} N·m",
-        f"- لنگر هدف My: {solution.response.moment_y + solution.residual_moment_y_Nm:.9g} N·m",
+        f"- نیروی هدف N: {REGISTRY.convert(solution.response.axial_force + solution.residual_axial_N, 'N', 'kN'):.9g} kN",
+        f"- لنگر هدف Mx: {REGISTRY.convert(solution.response.moment_x + solution.residual_moment_x_Nm, 'N.m', 'kN.m'):.9g} kN·m",
+        f"- لنگر هدف My: {REGISTRY.convert(solution.response.moment_y + solution.residual_moment_y_Nm, 'N.m', 'kN.m'):.9g} kN·m",
         f"- کرنش محوری: {solution.axial_strain:.9g}",
         f"- انحنای x: {solution.curvature_x:.9g} 1/m",
         f"- انحنای y: {solution.curvature_y:.9g} 1/m",
         f"- تکرار حل‌گر: {solution.iterations}",
-        f"- باقیماندهٔ نیرو: {solution.residual_axial_N:.9g} N",
-        f"- باقیماندهٔ لنگر x: {solution.residual_moment_x_Nm:.9g} N·m",
-        f"- باقیماندهٔ لنگر y: {solution.residual_moment_y_Nm:.9g} N·m",
+        f"- باقیماندهٔ نیرو: {REGISTRY.convert(solution.residual_axial_N, 'N', 'kN'):.9g} kN",
+        f"- باقیماندهٔ لنگر x: {REGISTRY.convert(solution.residual_moment_x_Nm, 'N.m', 'kN.m'):.9g} kN·m",
+        f"- باقیماندهٔ لنگر y: {REGISTRY.convert(solution.residual_moment_y_Nm, 'N.m', 'kN.m'):.9g} kN·m",
         "",
         "### محور خنثی",
         "",
@@ -172,10 +173,10 @@ def concrete_section_report_text(report):
     else:
         axis = report.neutral_axis
         lines.extend((
-            f"- نقطه: ({axis.point_x:.9g}, {axis.point_y:.9g}) m",
+            f"- نقطه: ({REGISTRY.convert(axis.point_x, 'm', 'mm'):.9g}, {REGISTRY.convert(axis.point_y, 'm', 'mm'):.9g}) mm",
             f"- بردار نرمال: ({axis.normal_x:.9g}, {axis.normal_y:.9g})",
             f"- زاویه: {axis.direction_angle_rad:.9g} rad",
-            f"- فاصلهٔ علامت‌دار: {axis.signed_distance_from_reference:.9g} m",
+            f"- فاصلهٔ علامت‌دار: {REGISTRY.convert(axis.signed_distance_from_reference, 'm', 'mm'):.9g} mm",
         ))
     lines.extend((
         "",

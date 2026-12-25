@@ -40,6 +40,8 @@ class ConcreteGuiTest(unittest.TestCase):
         }
         self.window._save_concrete_section("C1", data)
         self.assertIn("C1", self.window.project.concrete_sections)
+        self.assertAlmostEqual(self.window.project.concrete_sections["C1"]["vertices"][1][0], 1.0)
+        self.assertAlmostEqual(self.window.project.concrete_sections["C1"]["concrete_law"][0][1], -200e6)
         self.assertEqual(self.panel.current_section(), "C1")
         self.assertTrue(self.window.dirty)
 

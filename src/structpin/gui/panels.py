@@ -745,15 +745,16 @@ class SteelPanel(QWidget):
         axial = getattr(report, "nominal_axial_stress", None)
         if axial:
             lines.append(
-                f"• تنش میانگین محوری: کشش {axial.tensile_stress_Pa / 1e6:.6g} MPa؛ "
-                f"فشار {axial.compressive_stress_Pa / 1e6:.6g} MPa (N/A؛ ظرفیت طراحی نیست)"
+                f"• تنش میانگین محوری: کشش {REGISTRY.convert(axial.tensile_stress_Pa, 'Pa', 'MPa'):.6g} MPa؛ "
+                f"فشار {REGISTRY.convert(axial.compressive_stress_Pa, 'Pa', 'MPa'):.6g} MPa "
+                "(N/A؛ ظرفیت طراحی نیست)"
             )
         buckling = getattr(report, "elastic_buckling", None)
         if buckling:
             for axis in buckling["axes"]:
                 lines.append(
                     f"• بار بحرانی ایده‌آل اویلر محور {axis['axis']}: "
-                    f"{axis['ideal_critical_load_N'] / 1000.0:.6g} kN "
+                    f"{REGISTRY.convert(axis['ideal_critical_load_N'], 'N', 'kN'):.6g} kN "
                     "(مرجع مکانیکی؛ ظرفیت طراحی نیست)"
                 )
         self.reasons.setText("\n".join(lines))

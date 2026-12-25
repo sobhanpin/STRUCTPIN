@@ -30,6 +30,7 @@ from structpin.services.steel_connection_analysis import (
     analyze_steel_connection, steel_connection_report_text,
 )
 from structpin.services.steel_design import design_member, steel_member_report_text
+from structpin.units import REGISTRY
 from structpin.reporting.steel_member_pdf import render_steel_member_pdf
 from structpin.reporting.steel_connection_pdf import render_steel_connection_pdf
 from structpin.services.member_envelope import member_envelope
@@ -220,7 +221,6 @@ class MainWindow(QMainWindow):
         sp = self.steel_panel
         sp.saveRecord.connect(self._save_steel)
         sp.removeRecord.connect(self._remove_steel)
-        sp.exportReport.connect(self._export_steel_member_report)
         sp.memberChanged.connect(lambda _m: self._refresh_steel())
         cp = self.concrete_panel
         cp.saveSection.connect(self._save_concrete_section)
@@ -440,10 +440,27 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(f"گزارش عضو فولادی ذخیره شد: {path}")
 
     def _save_concrete_section(self, name, data):
+        vertices = tuple(
+            (REGISTRY.convert(x, "mm", "m"), REGISTRY.convert(y, "mm", "m"))
+            for x, y in data["vertices"]
+        )
+        bars = tuple(
+            (REGISTRY.convert(x, "mm", "m"), REGISTRY.convert(y, "mm", "m"),
+             REGISTRY.convert(diameter, "mm", "m"))
+            for x, y, diameter in data["bars"]
+        )
+        concrete_law = tuple(
+            (strain, REGISTRY.convert(stress, "MPa", "Pa"))
+            for strain, stress in data["concrete_law"]
+        )
+        steel_law = None if data["steel_law"] is None else tuple(
+            (strain, REGISTRY.convert(stress, "MPa", "Pa"))
+            for strain, stress in data["steel_law"]
+        )
         saved = self._act(lambda: self.project.add_concrete_section(
-            name, data["vertices"], bars=data["bars"],
-            concrete_law_points=data["concrete_law"],
-            steel_law_points=data["steel_law"],
+            name, vertices, bars=bars,
+            concrete_law_points=concrete_law,
+            steel_law_points=steel_law,
             replace=True,
         ))
         if saved:
@@ -470,11 +487,11 @@ class MainWindow(QMainWindow):
     def _save_steel_connection(self, name, data):
         try:
             holes = tuple(
-                make_hole(hole_id, x=(x, "m"), y=(y, "m"), diameter=(diameter, "m"))
+                make_hole(hole_id, x=(x, "mm"), y=(y, "mm"), diameter=(diameter, "mm"))
                 for hole_id, x, y, diameter in data["holes"]
             )
             dimensions = {
-                dimension: (value, "m")
+                dimension: (value, "mm")
                 for dimension, value in data["dimensions"].items()
             }
             geometry = build_connection_geometry(

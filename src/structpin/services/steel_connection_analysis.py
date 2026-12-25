@@ -9,6 +9,7 @@ from structpin.design.steel.bolt_group_mechanics import (
     analyze_elastic_bolt_group_combined,
 )
 from structpin.services.space_project import SpaceProjectError
+from structpin.units import REGISTRY
 
 
 CONNECTION_LIMIT_STATES = (
@@ -106,22 +107,25 @@ def steel_connection_report_text(report):
         f"- SHA-256 هندسه: `{report.geometry.digest()}`",
         "",
         "## تعادل گروه پیچ",
-        f"- نیروی محوری بازیابی‌شده: {response.axial_response.recovered_axial_force_N:.9g} N",
-        f"- لنگر x بازیابی‌شده: {response.axial_response.recovered_moment_x_Nm:.9g} N·m",
-        f"- لنگر y بازیابی‌شده: {response.axial_response.recovered_moment_y_Nm:.9g} N·m",
-        f"- برش x بازیابی‌شده: {response.shear_response.recovered_shear_x_N:.9g} N",
-        f"- برش y بازیابی‌شده: {response.shear_response.recovered_shear_y_N:.9g} N",
-        f"- پیچش z بازیابی‌شده: {response.shear_response.recovered_moment_z_Nm:.9g} N·m",
+        f"- نیروی محوری بازیابی‌شده: {REGISTRY.convert(response.axial_response.recovered_axial_force_N, 'N', 'kN'):.9g} kN",
+        f"- لنگر x بازیابی‌شده: {REGISTRY.convert(response.axial_response.recovered_moment_x_Nm, 'N.m', 'kN.m'):.9g} kN·m",
+        f"- لنگر y بازیابی‌شده: {REGISTRY.convert(response.axial_response.recovered_moment_y_Nm, 'N.m', 'kN.m'):.9g} kN·m",
+        f"- برش x بازیابی‌شده: {REGISTRY.convert(response.shear_response.recovered_shear_x_N, 'N', 'kN'):.9g} kN",
+        f"- برش y بازیابی‌شده: {REGISTRY.convert(response.shear_response.recovered_shear_y_N, 'N', 'kN'):.9g} kN",
+        f"- پیچش z بازیابی‌شده: {REGISTRY.convert(response.shear_response.recovered_moment_z_Nm, 'N.m', 'kN.m'):.9g} kN·m",
         "",
         "## نیروهای هر پیچ",
         "",
-        "| سوراخ | N (N) | Vx (N) | Vy (N) | برآیند برش (N) | برآیند کل (N) |",
+        "| سوراخ | N (kN) | Vx (kN) | Vy (kN) | برآیند برش (kN) | برآیند کل (kN) |",
         "|---|---:|---:|---:|---:|---:|",
     ]
     for bolt in response.bolt_forces:
         lines.append(
-            f"| {bolt.hole_id} | {bolt.axial_force_N:.9g} | {bolt.shear_x_N:.9g} | "
-            f"{bolt.shear_y_N:.9g} | {bolt.resultant_shear_N:.9g} | {bolt.resultant_force_N:.9g} |"
+            f"| {bolt.hole_id} | {REGISTRY.convert(bolt.axial_force_N, 'N', 'kN'):.9g} | "
+            f"{REGISTRY.convert(bolt.shear_x_N, 'N', 'kN'):.9g} | "
+            f"{REGISTRY.convert(bolt.shear_y_N, 'N', 'kN'):.9g} | "
+            f"{REGISTRY.convert(bolt.resultant_shear_N, 'N', 'kN'):.9g} | "
+            f"{REGISTRY.convert(bolt.resultant_force_N, 'N', 'kN'):.9g} |"
         )
     lines.extend(["", "## موانع هندسی"])
     lines.extend(f"- {item}" for item in report.geometry_report.blockers)

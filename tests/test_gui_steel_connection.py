@@ -61,6 +61,11 @@ class SteelConnectionGuiTest(unittest.TestCase):
     def test_connection_panel_saves_and_analyzes_bolt_group(self):
         self.window._save_steel_connection("K1", CONNECTION)
         self.assertIn("K1", self.window.project.steel_connections)
+        from structpin.design.steel.connection_geometry import geometry_from_dict
+        geometry = geometry_from_dict(self.window.project.steel_connections["K1"])
+        self.assertAlmostEqual(geometry.holes[0].x.value_m, -0.05)
+        dimensions = dict(geometry.dimensions)
+        self.assertAlmostEqual(dimensions["end_distance"].value_m, 0.04)
         self.assertEqual(self.panel.current_connection(), "K1")
         self.window._analyze_steel_connection("K1", {
             "axial_force_N": 40000.0,
