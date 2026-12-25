@@ -465,6 +465,16 @@ class CorrelatedMechanicsReferenceTest(unittest.TestCase):
         report = design_member(project, "M1")
         self.assertEqual(report.correlated_mechanics_states, ())
 
+    def test_isotropic_poisson_ratio_must_be_inside_physical_stability_interval(self):
+        for poisson in (-1.1, -1.0, 0.5, 0.6):
+            with self.subTest(poisson=poisson):
+                project = cantilever()
+                record(project)
+                project.analyze()
+                project.materials["S"]["nu"] = poisson
+                with self.assertRaises(SpaceProjectError):
+                    design_member(project, "M1")
+
 
 if __name__ == "__main__":
     unittest.main()
