@@ -69,6 +69,8 @@ def evaluate_check(demand, capacity):
             or not math.isfinite(capacity) or capacity <= 0.0):
         raise ValueError("ظرفیت رسمی باید عدد متناهی و مثبت باشد")
     ratio = demand / capacity
+    if not math.isfinite(ratio):
+        raise ValueError("نسبت تقاضا به ظرفیت خارج از دامنهٔ عددی متناهی است")
     return (PASS if ratio <= 1.0 else FAIL), ratio
 
 
