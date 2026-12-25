@@ -79,6 +79,8 @@ jobs:
         shell: pwsh
         env:
           QT_QPA_PLATFORM: offscreen
+          PYTHONUTF8: "1"
+          PYTHONIOENCODING: utf-8
         run: |
           $setup = Get-ChildItem installer/output -Filter "STRUCTPIN-Setup-*.exe" | Select-Object -First 1
           if (-not $setup) { throw "installer not found" }
@@ -87,7 +89,9 @@ jobs:
           $exe = Join-Path $target "STRUCTPIN.exe"
           if (-not (Test-Path $exe)) { throw "installed executable missing: $exe" }
           $report = Join-Path $env:RUNNER_TEMP "selftest-installed.json"
-          & $exe --selftest --selftest-report $report
+          & $exe --selftest --no-gui --selftest-report $report
+          if ($LASTEXITCODE -ne 0) { throw "installed self-test exited with code $LASTEXITCODE" }
+          if (-not (Test-Path $report)) { throw "installed self-test did not create its report: $report" }
           $data = Get-Content $report -Raw | ConvertFrom-Json
           if (-not $data.all_ok) { throw "installed self-test failed: $($data | ConvertTo-Json -Depth 4)" }
           Write-Host "installed self-test: all checks OK"

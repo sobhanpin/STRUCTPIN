@@ -153,5 +153,14 @@ def main(argv):
         with open(report_path, "w", encoding="utf-8") as fh:
             fh.write(text)
     if sys.stdout is not None:
-        print(text)
+        # Windows frozen applications may inherit a legacy cp1252 console.
+        # The JSON report is already written as UTF-8; keep console output safe too.
+        try:
+            sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
+        except (AttributeError, OSError, ValueError):
+            pass
+        try:
+            print(text)
+        except UnicodeEncodeError:
+            sys.stdout.write(text.encode("utf-8", errors="backslashreplace").decode("ascii", errors="backslashreplace"))
     return 0 if report["all_ok"] else 1
