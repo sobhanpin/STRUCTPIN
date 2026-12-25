@@ -352,6 +352,20 @@ class ComputationTest(_FullFixture):
         self.assertAlmostEqual(report.gated_result.capacity, 250000.0)
         self.assertTrue(verify_tension_report(report))
 
+    def test_tampered_non_governing_component_is_rejected_by_sealed_details(self):
+        report = _run(self.reg, self.policy, self.ctx, _demand(100.0))
+        altered = dataclasses.replace(report.components[1], capacity_N=report.components[1].capacity_N + 1.0)
+        forged = dataclasses.replace(report, components=(report.components[0], altered))
+        with self.assertRaises(NotVerified):
+            verify_tension_report(forged)
+
+    def test_tampered_sealed_component_details_are_rejected(self):
+        report = _run(self.reg, self.policy, self.ctx, _demand(100.0))
+        gated = dataclasses.replace(report.gated_result, details=())
+        forged = dataclasses.replace(report, gated_result=gated)
+        with self.assertRaises(NotVerified):
+            verify_tension_report(forged)
+
     def test_demand_above_capacity_exceeds(self):
         report = _run(self.reg, self.policy, self.ctx, _demand(300.0))
         self.assertAlmostEqual(report.dcr, 1.2)
