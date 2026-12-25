@@ -8,7 +8,8 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 
 from structpin.codes.states import NotVerified
-from structpin.design.steel.gate import BoundValue, PropertyOrigin, describe, resolve_value, validate_bound_state
+from structpin.design.steel.gate import (BoundValue, PropertyOrigin, describe, resolve_value,
+                                          require_single_edition, validate_bound_state)
 
 from structpin.quantities import properties_in, property_def
 
@@ -37,6 +38,9 @@ class SteelGrade:
         if bound.name != name:
             raise ValueError(f"نام مقدار {bound.name!r} با نام ویژگی {name!r} یکی نیست")
         validate_bound_state(bound)
+        candidate = dict(self._props)
+        candidate[name] = bound
+        require_single_edition(candidate.values())
         self._props[name] = bound
 
     def missing(self):
