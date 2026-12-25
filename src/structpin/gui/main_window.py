@@ -220,6 +220,7 @@ class MainWindow(QMainWindow):
         sp = self.steel_panel
         sp.saveRecord.connect(self._save_steel)
         sp.removeRecord.connect(self._remove_steel)
+        sp.exportReport.connect(self._export_steel_member_report)
         sp.memberChanged.connect(lambda _m: self._refresh_steel())
         cp = self.concrete_panel
         cp.saveSection.connect(self._save_concrete_section)

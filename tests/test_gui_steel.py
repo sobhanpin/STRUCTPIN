@@ -1,7 +1,9 @@
 """رابط PySide6: پوشش نیاز در نتایج، و تب فولاد (رکورد، تقاضا-ظرفیت). offscreen؛ بدون PySide6 رد می‌شود."""
 
 import os
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -98,14 +100,23 @@ class SteelGuiTest(unittest.TestCase):
             self.assertTrue(warn.called)
         self.assertNotIn("M1", self.w.project.steel_members)
 
-    def test_member_report_export_button_emits_current_report(self):
+    def test_member_report_export_button_writes_markdown_file(self):
         self._save_record()
-        payloads = []
-        self.w.steel_panel.exportReport.connect(payloads.append)
         self.assertTrue(self.w.steel_panel.export_report_button.isEnabled())
-        self.w.steel_panel.export_report_button.click()
-        self.assertEqual(len(payloads), 1)
-        self.assertEqual(payloads[0][0].member, "M1")
+        with tempfile.TemporaryDirectory() as folder:
+            target = str(Path(folder) / "M1-report.md")
+            with mock.patch(
+                "structpin.gui.main_window.QFileDialog.getSaveFileName",
+                return_value=(target, "گزارش Markdown (*.md)"),
+            ) as dialog:
+                self.w.steel_panel.export_report_button.click()
+            dialog.assert_called_once()
+            output = Path(target)
+            self.assertTrue(output.is_file())
+            content = output.read_text(encoding="utf-8")
+            self.assertIn("M1", content)
+            self.assertIn("NOT_VERIFIABLE", content)
+            self.assertIn("مرجع مکانیکی است، نه ظرفیت طراحی", content)
 
     def test_removing_the_record_from_the_tab_clears_it(self):
         self._save_record()
