@@ -241,6 +241,10 @@ class CapacityAndVerdictTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             evaluate_check(10.0, True)
         with self.assertRaises(ValueError):
+            evaluate_check(10**1000, 100.0)
+        with self.assertRaises(ValueError):
+            evaluate_check(10.0, 10**1000)
+        with self.assertRaises(ValueError):
             evaluate_check(1e308, 1e-308)
 
     def test_injected_capacity_still_cannot_pass_while_interaction_is_unverified(self):

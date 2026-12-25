@@ -51,6 +51,18 @@ class CheckRow:
     trace: object = None        # ردیابی تقاضا: نتیجه، اثر انگشت تحلیل، ایستگاه و حد؛ None بدون تقاضا
 
 
+def _finite_number(value, label):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{label} باید عدد متناهی باشد")
+    try:
+        converted = float(value)
+    except (OverflowError, TypeError, ValueError) as exc:
+        raise ValueError(f"{label} باید عدد متناهی باشد") from exc
+    if not math.isfinite(converted):
+        raise ValueError(f"{label} باید عدد متناهی باشد")
+    return converted
+
+
 def evaluate_check(demand, capacity):
     """منطق نسبت تقاضا به ظرفیت. بدون ظرفیت رسمی هرگز PASS یا FAIL نمی‌دهد.
 
@@ -58,17 +70,15 @@ def evaluate_check(demand, capacity):
     """
     if demand is None:
         return NOT_VERIFIABLE, None
-    if (isinstance(demand, bool) or not isinstance(demand, (int, float))
-            or not math.isfinite(demand) or demand < 0.0):
+    demand = _finite_number(demand, "تقاضا")
+    if demand < 0.0:
         raise ValueError("تقاضا باید عدد متناهی و غیرمنفی باشد")
     if capacity is None:
         return NOT_VERIFIABLE, None
-    if (isinstance(capacity, bool) or not isinstance(capacity, (int, float))
-            or not math.isfinite(capacity) or capacity <= 0.0):
+    capacity = _finite_number(capacity, "ظرفیت رسمی")
+    if capacity <= 0.0:
         raise ValueError("ظرفیت رسمی باید عدد متناهی و مثبت باشد")
-    ratio = demand / capacity
-    if not math.isfinite(ratio):
-        raise ValueError("نسبت تقاضا به ظرفیت خارج از دامنهٔ عددی متناهی است")
+    ratio = _finite_number(demand / capacity, "نسبت تقاضا به ظرفیت")
     return (PASS if ratio <= 1.0 else FAIL), ratio
 
 
