@@ -1216,6 +1216,8 @@ class SteelConnectionPanel(QWidget):
         self.section.currentTextChanged.connect(self._mark_form_dirty)
         self.load_axis.currentTextChanged.connect(self._mark_form_dirty)
         self.load_sense.currentTextChanged.connect(self._mark_form_dirty)
+        for control in (self.axial, self.moment_x, self.moment_y, self.shear_x, self.shear_y, self.moment_z):
+            control.valueChanged.connect(self._invalidate_analysis_report)
         layout.addStretch(1)
 
     @staticmethod
@@ -1265,6 +1267,14 @@ class SteelConnectionPanel(QWidget):
             self._last_report = None
             self.export_report_button.setEnabled(False)
             self.report.setText("هندسهٔ اتصال تغییر کرده است؛ ابتدا ذخیره و سپس تحلیل را اجرا کنید.")
+
+    def _invalidate_analysis_report(self, *_args):
+        if self._loading:
+            return
+        self._last_report = None
+        self.export_report_button.setEnabled(False)
+        if not self.form_dirty:
+            self.report.setText("بارهای تحلیل تغییر کرده‌اند؛ برای گزارش تازه تحلیل را دوباره اجرا کنید.")
 
     def load(self, project, connection_name=None):
         self._loading = True
@@ -1378,6 +1388,8 @@ class SteelConnectionPanel(QWidget):
         if not name:
             self.report.setText("ابتدا اتصال را ذخیره کنید.")
             return
+        self._last_report = None
+        self.export_report_button.setEnabled(False)
         self.analyzeConnection.emit(name, {
             "axial_force_N": self.axial.value(),
             "moment_x_Nm": self.moment_x.value(),

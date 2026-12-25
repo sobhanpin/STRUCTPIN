@@ -85,6 +85,20 @@ class SteelConnectionGuiTest(unittest.TestCase):
         self.panel.name.setText("Edited")
         self.assertFalse(self.panel.export_report_button.isEnabled())
 
+    def test_changing_connection_load_invalidates_previous_report(self):
+        self.window._save_steel_connection("K1", CONNECTION)
+        self.window._analyze_steel_connection("K1", {
+            "axial_force_N": 40000.0,
+            "moment_x_Nm": 1000.0,
+            "moment_y_Nm": -500.0,
+            "shear_x_N": 12000.0,
+            "shear_y_N": -8000.0,
+            "moment_z_Nm": 2500.0,
+        })
+        self.assertTrue(self.panel.export_report_button.isEnabled())
+        self.panel.axial.setValue(1000.0)
+        self.assertFalse(self.panel.export_report_button.isEnabled())
+
     def test_unsaved_connection_edits_block_analysis(self):
         self.panel.name.setText("Unsaved")
         self.assertTrue(self.panel.form_dirty)
