@@ -169,5 +169,22 @@ class SteelConnectionAnalysisServiceTests(unittest.TestCase):
             with self.assertRaises(SpaceProjectError):
                 analyze_steel_connection(project, "K1")
 
+
+    def test_service_blocks_mechanics_when_geometry_inputs_are_incomplete(self):
+        project = self.project()
+        from structpin.design.steel.connection_geometry import geometry_from_dict
+        geometry = geometry_from_dict(project.steel_connections["K1"])
+        from structpin.design.steel.connection_geometry import build_connection_geometry, make_source
+        incomplete = build_connection_geometry(
+            member_id=geometry.member_id, section_id=geometry.section_id,
+            catalogue_ref=geometry.catalogue_ref, connection_type="bolted",
+            load_axis="unspecified", load_sense=0, holes=geometry.holes,
+            dimensions={"end_distance": (0.04, "m")},
+            source=make_source("user_input", "incomplete user geometry"),
+        )
+        project.steel_connections["K1"] = incomplete.to_dict()
+        with self.assertRaises(SpaceProjectError):
+            analyze_steel_connection(project, "K1", shear_x_N=1000.0)
+
 if __name__ == "__main__":
     unittest.main()
