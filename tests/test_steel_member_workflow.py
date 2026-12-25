@@ -484,7 +484,7 @@ class CorrelatedMechanicsReferenceTest(unittest.TestCase):
 
     def test_unrepresentable_torsional_rigidity_is_rejected(self):
         project = cantilever()
-        project.add_material("HUGE_E", E=1e308, nu=0.3)
+        project.add_material("HUGE_E", E=1e307, nu=0.3)
         project.add_section("HUGE_J", A=0.01, Iy=1e-4, Iz=1e-4, J=1e308)
         project.assign_member("M1", material="HUGE_E", section="HUGE_J")
         record(project, material="HUGE_E", section="HUGE_J")
