@@ -493,7 +493,6 @@ class SpaceProject:
         else:
             for connection_name, record in self.steel_connections.items():
                 if not isinstance(record, dict):
-                if not isinstance(record, dict):
                     err("steel_connection_invalid_record", connection_name,
                         f"رکورد اتصال {connection_name!r} باید یک سند هندسهٔ نگاشت‌پذیر باشد")
                     continue
@@ -521,7 +520,7 @@ class SpaceProject:
                     if assigned and assigned != section_id:
                         warn("steel_connection_section_conflict", connection_name,
                              f"مقطع اتصال {section_id!r} با مقطع تخصیص‌یافتهٔ عضو {assigned!r} متفاوت است")
-            clash = set(self.cases) & set(self.combinations)
+        clash = set(self.cases) & set(self.combinations)
         for n in sorted(clash):
             err("name_clash", n, f"نام {n!r} هم الگوی بار و هم ترکیب است")
         return issues
