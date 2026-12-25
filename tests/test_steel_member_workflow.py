@@ -524,7 +524,7 @@ class CorrelatedMechanicsReferenceTest(unittest.TestCase):
                                     for reason in report.reasons))
                 self.assertIsNotNone(report.elastic_buckling)
 
-    def test_unrepresentable_torsional_rigidity_is_rejected(self):
+    def test_unrepresentable_torsional_rigidity_does_not_abort_member_report(self):
         project = cantilever()
         project.add_material("HUGE_E", E=1e307, nu=0.3)
         project.add_section("HUGE_J", A=0.01, Iy=1e-4, Iz=1e-4, J=1e308)
