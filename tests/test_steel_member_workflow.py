@@ -510,15 +510,19 @@ class CorrelatedMechanicsReferenceTest(unittest.TestCase):
         rendered = steel_member_report_text(report)
         self.assertEqual(rendered.count("## تنش میانگین محوری"), 1)
 
-    def test_isotropic_poisson_ratio_must_be_inside_physical_stability_interval(self):
+    def test_invalid_isotropic_poisson_ratio_does_not_abort_member_report(self):
         for poisson in (-1.1, -1.0, 0.5, 0.6):
             with self.subTest(poisson=poisson):
                 project = cantilever()
                 record(project)
                 project.analyze()
                 project.materials["S"]["nu"] = poisson
-                with self.assertRaises(SpaceProjectError):
-                    design_member(project, "M1")
+                report = design_member(project, "M1")
+                self.assertEqual(report.verdict, NOT_VERIFIABLE)
+                self.assertEqual(report.correlated_mechanics_states, ())
+                self.assertTrue(any("مراجع نیروهای هم‌زمان محاسبه نشد" in reason
+                                    for reason in report.reasons))
+                self.assertIsNotNone(report.elastic_buckling)
 
     def test_unrepresentable_torsional_rigidity_is_rejected(self):
         project = cantilever()
@@ -527,8 +531,12 @@ class CorrelatedMechanicsReferenceTest(unittest.TestCase):
         project.assign_member("M1", material="HUGE_E", section="HUGE_J")
         record(project, material="HUGE_E", section="HUGE_J")
         project.analyze()
-        with self.assertRaises(SpaceProjectError):
-            design_member(project, "M1", names=("LC",))
+        report = design_member(project, "M1", names=("LC",))
+        self.assertEqual(report.verdict, NOT_VERIFIABLE)
+        self.assertEqual(report.correlated_mechanics_states, ())
+        self.assertTrue(any("مراجع نیروهای هم‌زمان محاسبه نشد" in reason
+                            for reason in report.reasons))
+        self.assertIsNotNone(report.elastic_buckling)
 
     def test_correlated_force_station_must_lie_within_member_length(self):
         project = cantilever()
