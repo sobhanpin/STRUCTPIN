@@ -1,6 +1,8 @@
 import unittest
 
-from structpin.design.concrete.fiber_section import Fiber, FiberSection, StressStrainLaw
+from structpin.design.concrete.fiber_section import (
+    Fiber, FiberCorrection, FiberSection, StressStrainLaw,
+)
 
 
 class FiberSectionTests(unittest.TestCase):
@@ -72,6 +74,33 @@ class FiberSectionTests(unittest.TestCase):
                     result.tangent_stiffness[row][column],
                     result.tangent_stiffness[column][row],
                 )
+
+    def test_area_correction_replaces_displaced_concrete_with_steel(self):
+        steel_law = StressStrainLaw(((-0.01, -2e9), (0.0, 0.0), (0.01, 2e9)))
+        section = FiberSection(
+            (Fiber(0.0, 0.0, 1.0, self.law), Fiber(0.0, 0.0, 0.1, steel_law)),
+            (FiberCorrection(0.0, 0.0, 0.1, self.law),),
+        )
+        result = section.evaluate(axial_strain=0.001)
+        self.assertAlmostEqual(result.axial_force, 38e6, places=5)
+        self.assertAlmostEqual(result.tangent_stiffness[0][0], 38e9, places=3)
+        self.assertEqual(result.fiber_states[-1].contribution, "area_correction")
+        self.assertAlmostEqual(result.fiber_states[-1].force, -2e6, places=5)
+
+    def test_area_corrections_cannot_remove_the_entire_positive_section(self):
+        with self.assertRaises(ValueError):
+            FiberSection(
+                (Fiber(0.0, 0.0, 0.1, self.law),),
+                (FiberCorrection(0.0, 0.0, 0.1, self.law),),
+            )
+
+    def test_area_correction_requires_positive_area_and_material_law(self):
+        with self.assertRaises(ValueError):
+            FiberCorrection(0.0, 0.0, -0.1, self.law)
+        with self.assertRaises(TypeError):
+            FiberCorrection(0.0, 0.0, 0.1, object())
+        with self.assertRaises(TypeError):
+            FiberSection((Fiber(0.0, 0.0, 1.0, self.law),), (object(),))
 
     def test_section_rejects_empty_or_invalid_fibers(self):
         with self.assertRaises(ValueError):

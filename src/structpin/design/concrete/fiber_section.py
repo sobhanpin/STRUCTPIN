@@ -100,10 +100,27 @@ class Fiber:
 
 
 @dataclass(frozen=True)
+class FiberCorrection:
+    """ناحیهٔ جابه‌جاشده از یک ماده؛ سهم آن با علامت منفی وارد انتگرال می‌شود."""
+    x: float
+    y: float
+    area: float
+    law: StressStrainLaw
+
+    def __post_init__(self):
+        object.__setattr__(self, "x", _finite(self.x, "مختصات اصلاح سطح x"))
+        object.__setattr__(self, "y", _finite(self.y, "مختصات اصلاح سطح y"))
+        object.__setattr__(self, "area", _positive(self.area, "مساحت اصلاح سطح"))
+        if not isinstance(self.law, StressStrainLaw):
+            raise TypeError("قانون اصلاح سطح باید StressStrainLaw باشد")
+
+
+@dataclass(frozen=True)
 class FiberState:
     strain: float
     stress: float
     force: float
+    contribution: str = "material"
 
 
 @dataclass(frozen=True)
@@ -118,16 +135,28 @@ class SectionResponse:
 
 @dataclass(frozen=True)
 class FiberSection:
-    """مقطع گسستهٔ الیافی؛ گسسته‌سازی و قانون هر مصالح را فراخواننده تعیین می‌کند."""
+    """مقطع گسستهٔ الیافی با الیاف ماده و اصلاح‌های سطح جابه‌جاشده."""
     fibers: tuple
+    area_corrections: tuple = ()
 
     def __post_init__(self):
         fibers = tuple(self.fibers)
+        corrections = tuple(self.area_corrections)
         if not fibers:
-            raise ValueError("مقطع باید دست‌کم یک الیاف داشته باشد")
+            raise ValueError("مقطع باید دست‌کم یک الیاف ماده داشته باشد")
         if any(not isinstance(fiber, Fiber) for fiber in fibers):
-            raise TypeError("تمام اعضای مقطع باید Fiber باشند")
+            raise TypeError("تمام اعضای fibers باید Fiber باشند")
+        if any(not isinstance(item, FiberCorrection) for item in corrections):
+            raise TypeError("تمام اصلاح‌های سطح باید FiberCorrection باشند")
+        try:
+            positive_area = _finite(math.fsum(fiber.area for fiber in fibers), "مساحت مثبت مقطع")
+            corrected_area = _finite(math.fsum(item.area for item in corrections), "مساحت اصلاح‌شده")
+        except (OverflowError, ValueError) as exc:
+            raise ValueError("مساحت کل مقطع الیافی خارج از محدودهٔ عددی است") from exc
+        if corrected_area >= positive_area:
+            raise ValueError("مساحت اصلاح‌شده باید از مساحت مثبت الیاف کمتر باشد")
         object.__setattr__(self, "fibers", fibers)
+        object.__setattr__(self, "area_corrections", corrections)
 
     def evaluate(self, *, axial_strain, curvature_x=0.0, curvature_y=0.0,
                  reference_x=0.0, reference_y=0.0, tangent_side="right"):
@@ -141,25 +170,48 @@ class FiberSection:
         axial_force = 0.0
         moment_x = 0.0
         moment_y = 0.0
-        dof_basis = (1.0, 0.0, 0.0)
-        tangent = [[0.0 for _ in dof_basis] for _ in dof_basis]
+        tangent = [[0.0 for _ in range(3)] for _ in range(3)]
         states = []
-        for fiber in self.fibers:
+
+        contributions = (
+            (fiber, 1.0, "material") for fiber in self.fibers
+        )
+        for fiber, sign, contribution in contributions:
             dx = fiber.x - reference_x
             dy = fiber.y - reference_y
             strain = _finite(axial_strain + curvature_x * dy - curvature_y * dx, "کرنش الیاف")
             stress = fiber.law.stress(strain)
-            force = _finite(stress * fiber.area, "نیروی الیاف")
+            force = _finite(sign * stress * fiber.area, "نیروی الیاف")
             axial_force = _finite(axial_force + force, "نیروی محوری مقطع")
             moment_x = _finite(moment_x + force * dy, "لنگر حول x")
             moment_y = _finite(moment_y - force * dx, "لنگر حول y")
-            states.append(FiberState(strain, stress, force))
-
+            states.append(FiberState(strain, stress, force, contribution))
             b = (1.0, dy, -dx)
-            stiffness = _finite(fiber.law.tangent_modulus(strain, side=tangent_side) * fiber.area,
-                                 "سختی مماسی الیاف")
-            for row in range(len(tangent)):
-                for column in range(len(tangent[row])):
+            stiffness = _finite(sign * fiber.law.tangent_modulus(strain, side=tangent_side)
+                                 * fiber.area, "سختی مماسی الیاف")
+            for row in range(3):
+                for column in range(3):
+                    tangent[row][column] = _finite(
+                        tangent[row][column] + stiffness * b[row] * b[column],
+                        "درایهٔ سختی مماسی مقطع",
+                    )
+
+        for correction in self.area_corrections:
+            dx = correction.x - reference_x
+            dy = correction.y - reference_y
+            strain = _finite(axial_strain + curvature_x * dy - curvature_y * dx,
+                             "کرنش اصلاح سطح")
+            stress = correction.law.stress(strain)
+            force = _finite(-stress * correction.area, "نیروی اصلاح سطح")
+            axial_force = _finite(axial_force + force, "نیروی محوری مقطع")
+            moment_x = _finite(moment_x + force * dy, "لنگر حول x")
+            moment_y = _finite(moment_y - force * dx, "لنگر حول y")
+            states.append(FiberState(strain, stress, force, "area_correction"))
+            b = (1.0, dy, -dx)
+            stiffness = _finite(-correction.law.tangent_modulus(strain, side=tangent_side)
+                                 * correction.area, "سختی مماسی اصلاح سطح")
+            for row in range(3):
+                for column in range(3):
                     tangent[row][column] = _finite(
                         tangent[row][column] + stiffness * b[row] * b[column],
                         "درایهٔ سختی مماسی مقطع",

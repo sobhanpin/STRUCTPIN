@@ -48,14 +48,26 @@ class PolygonFiberMeshingTests(unittest.TestCase):
         self.assertEqual(len(fine.fibers), len(coarse.fibers) * 64)
         self.assertAlmostEqual(sum(f.area for f in fine.fibers), 1.0)
 
-    def test_reinforced_polygon_is_rejected_to_prevent_double_counting(self):
+    def test_reinforced_polygon_uses_concrete_correction_and_steel_fiber(self):
         from structpin.design.concrete import ReinforcingBar
+        bar = ReinforcingBar(0.5, 0.5, 0.1)
         section = PolygonConcreteSection(
             ((0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)),
-            (ReinforcingBar(0.5, 0.5, 0.1),),
+            (bar,),
         )
         with self.assertRaises(ValueError):
             polygon_to_fiber_section(section, self.law)
+        steel_law = StressStrainLaw(((-0.01, -2e9), (0.0, 0.0), (0.01, 2e9)))
+        fibers = polygon_to_fiber_section(section, self.law, steel_law=steel_law, subdivisions=2)
+        self.assertEqual(len(fibers.area_corrections), 1)
+        self.assertAlmostEqual(fibers.area_corrections[0].area, bar.area)
+        response = fibers.evaluate(axial_strain=0.001)
+        expected = 20e6 * (1.0 - bar.area) + 200e6 * bar.area
+        self.assertAlmostEqual(response.axial_force, expected, places=5)
+        correction_states = [state for state in response.fiber_states
+                             if state.contribution == "area_correction"]
+        self.assertEqual(len(correction_states), 1)
+        self.assertLess(correction_states[0].force, 0.0)
 
     def test_invalid_subdivision_or_law_is_rejected(self):
         section = PolygonConcreteSection(((0.0, 0.0), (1.0, 0.0), (0.0, 1.0)))

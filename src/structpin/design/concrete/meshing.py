@@ -1,13 +1,15 @@
 """Deterministic polygon-to-fiber meshing for mechanics-only section analysis.
 
-The initial mesher handles simple polygonal concrete boundaries without embedded
-reinforcing bars. Reinforced sections must currently supply their concrete and
-steel fibers explicitly so that bar area is never double-counted.
+The mesher handles simple polygonal boundaries and optional circular reinforcing
+bars. Bar locations receive a negative concrete-area correction and a positive
+steel fiber, avoiding double-counting while retaining the centroid-fiber model.
 """
 from dataclasses import dataclass
 import math
 
-from structpin.design.concrete.fiber_section import Fiber, FiberSection, StressStrainLaw
+from structpin.design.concrete.fiber_section import (
+    Fiber, FiberCorrection, FiberSection, StressStrainLaw,
+)
 from structpin.design.concrete.geometry import PolygonConcreteSection
 
 
@@ -106,7 +108,7 @@ def _subdivide(triangle, levels):
     return tuple(triangles)
 
 
-def polygon_to_fiber_section(section, concrete_law, *, subdivisions=2):
+def polygon_to_fiber_section(section, concrete_law, *, steel_law=None, subdivisions=2):
     """Triangulate an unreinforced polygon into equal-area centroid fibers.
 
     Each subdivision level splits every triangle into four. This is a geometric
@@ -114,12 +116,12 @@ def polygon_to_fiber_section(section, concrete_law, *, subdivisions=2):
     """
     if not isinstance(section, PolygonConcreteSection):
         raise TypeError("section باید PolygonConcreteSection باشد")
-    if section.bars:
-        raise ValueError(
-            "برای جلوگیری از دوباره‌شماری فولاد، این مش‌ساز فعلاً مقطع دارای میلگرد را نمی‌پذیرد"
-        )
     if not isinstance(concrete_law, StressStrainLaw):
         raise TypeError("concrete_law باید StressStrainLaw باشد")
+    if section.bars and steel_law is None:
+        raise ValueError("برای مقطع دارای میلگرد، steel_law الزامی است")
+    if steel_law is not None and not isinstance(steel_law, StressStrainLaw):
+        raise TypeError("steel_law باید StressStrainLaw باشد")
     if (not isinstance(subdivisions, int) or isinstance(subdivisions, bool)
             or not 0 <= subdivisions <= 6):
         raise ValueError("تعداد سطوح ریزسازی باید عدد صحیح بین صفر و شش باشد")
@@ -138,12 +140,23 @@ def polygon_to_fiber_section(section, concrete_law, *, subdivisions=2):
         y = _finite(a[1] / 3.0 + b[1] / 3.0 + c[1] / 3.0, "مرکز الیاف y")
         fibers.append(Fiber(x, y, area, concrete_law))
 
-    expected_area = section.geometry().concrete_area
+    geometry = section.geometry()
+    corrections = tuple(
+        FiberCorrection(bar.x, bar.y, bar.area, concrete_law)
+        for bar in section.bars
+    )
+    fibers.extend(
+        Fiber(bar.x, bar.y, bar.area, steel_law)
+        for bar in section.bars
+    )
+    expected_area = geometry.concrete_area + geometry.steel_area
     try:
-        actual_area = _finite(math.fsum(fiber.area for fiber in fibers), "مساحت مش الیافی")
+        positive_area = math.fsum(fiber.area for fiber in fibers)
+        correction_area = math.fsum(item.area for item in corrections)
+        actual_area = _finite(positive_area - correction_area, "مساحت خالص مش الیافی")
     except (OverflowError, ValueError) as exc:
         raise ValueError("مساحت مش الیافی خارج از محدودهٔ عددی است") from exc
     if not math.isclose(actual_area, expected_area, rel_tol=1e-10,
                         abs_tol=math.ulp(expected_area) * 64.0):
-        raise ValueError("مساحت مش الیافی با مساحت چندضلعی همخوان نیست")
-    return FiberSection(tuple(fibers))
+        raise ValueError("مساحت خالص مش الیافی با مساحت مقطع همخوان نیست")
+    return FiberSection(tuple(fibers), corrections)
