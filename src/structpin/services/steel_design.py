@@ -592,7 +592,9 @@ def design_member(project, member_id, names=None, capacity_source=None, registry
         for label, calculate in diagnostics:
             try:
                 values[label] = calculate()
-            except SpaceProjectError as exc:
+            except (ValueError, TypeError, KeyError, OverflowError) as exc:
+                # Optional mechanics references must not abort the member report
+                # when stored or user-supplied diagnostic inputs are malformed.
                 values[label] = None
                 reasons.append(f"{label} محاسبه نشد: {exc}")
         slenderness_reference = values["مرجع لاغری"]
