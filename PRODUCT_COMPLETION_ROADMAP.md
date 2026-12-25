@@ -401,3 +401,9 @@
 - Regression expectations now require invalid isotropic Poisson ratios and unrepresentable torsional rigidity to leave the report `NOT_VERIFIABLE`, suppress correlated mechanics states, and preserve independent Euler buckling output where valid.
 - This is diagnostic robustness only. It adds no code capacity, resistance equation, verified provision, or PASS/FAIL design result.
 - Full tests and Windows/Linux CI were not run in this development batch; they remain scheduled for the end of the consolidated engineering stage.
+
+
+### Correlated steel mechanics API guard (2026-12-26)
+- `correlated_mechanics_reference` now validates that the requested member exists before indexing the model, returning the domain-specific `SpaceProjectError` instead of leaking a raw `KeyError` for non-empty force-state input.
+- Added a regression case for a missing member with a structurally valid force-state record. Empty force-state sequences remain a no-op and do not require a member lookup.
+- No design capacity or code compliance status is enabled; tests remain unexecuted pending the consolidated stage verification.
