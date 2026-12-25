@@ -114,6 +114,13 @@ class SchemaValidationTest(unittest.TestCase):
                 with self.assertRaises(CatalogueSchemaError):
                     validate_catalogue_document("steel_grades", doc)
 
+    def test_unrepresentably_large_integer_is_normalized_to_schema_error(self):
+        from structpin.codes.steel_catalogue import validate_catalogue_document
+        doc = _document("steel_grades")
+        doc["entries"][0]["values"]["Fy"]["value"] = 10**1000
+        with self.assertRaises(CatalogueSchemaError):
+            validate_catalogue_document("steel_grades", doc)
+
     def test_duplicate_entry_ids_are_refused(self):
         from structpin.codes.steel_catalogue import validate_catalogue_document
         with self.assertRaisesRegex(CatalogueSchemaError, "تکراری"):
