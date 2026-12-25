@@ -90,6 +90,9 @@ class RecordValidationTest(unittest.TestCase):
         p.assign_member("M1", section="S2")
         design_errors = [i.code for i in p.steel_member_issues() if i.severity == "error"]
         self.assertIn("steel_section_conflict", design_errors)
+        report = design_member(p, "M1")
+        self.assertIsNone(report.slenderness)
+        self.assertIsNone(report.elastic_buckling)
         analysis = [(i.severity, i.code) for i in p.validate() if i.code == "steel_section_conflict"]
         self.assertEqual(analysis, [("warning", "steel_section_conflict")])
 
