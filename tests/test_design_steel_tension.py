@@ -366,6 +366,20 @@ class ComputationTest(_FullFixture):
         with self.assertRaises(NotVerified):
             verify_tension_report(forged)
 
+    def test_report_member_identity_cannot_be_replaced(self):
+        report = _run(self.reg, self.policy, self.ctx, _demand(100.0))
+        forged = dataclasses.replace(report, member_id="OTHER-MEMBER")
+        with self.assertRaises(NotVerified):
+            verify_tension_report(forged)
+
+    def test_report_inputs_cannot_be_replaced_independently_of_provenance(self):
+        report = _run(self.reg, self.policy, self.ctx, _demand(100.0))
+        changed = dict(report.inputs[0])
+        changed["value"] = changed["value"] + 1.0
+        forged = dataclasses.replace(report, inputs=(changed,) + report.inputs[1:])
+        with self.assertRaises(NotVerified):
+            verify_tension_report(forged)
+
     def test_demand_above_capacity_exceeds(self):
         report = _run(self.reg, self.policy, self.ctx, _demand(300.0))
         self.assertAlmostEqual(report.dcr, 1.2)
