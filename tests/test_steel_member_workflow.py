@@ -5,7 +5,7 @@ import unittest
 
 from structpin.services.space_project import SpaceProject, SpaceProjectError
 from structpin.services.steel_design import (
-    FAIL, LIMIT_STATES, NOT_VERIFIABLE, PASS, _finite_positive_calculation, design_member, evaluate_check,
+    FAIL, LIMIT_STATES, NOT_VERIFIABLE, PASS, _finite_positive_calculation, design_member, evaluate_check, elastic_buckling_reference,
 )
 
 L = 3.0
@@ -197,6 +197,19 @@ class StaleAndMissingTest(unittest.TestCase):
 
 
 class MechanicsNumericGuardTest(unittest.TestCase):
+
+    def test_elastic_buckling_rejects_unrepresentable_stored_properties(self):
+        p = cantilever()
+        record(p)
+        p.materials["S"]["E"] = 10**1000
+        with self.assertRaises(SpaceProjectError):
+            elastic_buckling_reference(p, "M1")
+
+        p = cantilever()
+        record(p)
+        p.sections["S1"]["Iy"] = 10**1000
+        with self.assertRaises(SpaceProjectError):
+            elastic_buckling_reference(p, "M1")
 
     def test_positive_mechanics_guard_converts_and_rejects_extreme_values(self):
         self.assertEqual(_finite_positive_calculation(2, "test"), 2.0)
