@@ -245,7 +245,9 @@ class TensionModule(GatedCapacityModule):
                                              formula.clause_ref, ()))
         self.components = tuple(computed)
         governing = min(computed, key=lambda c: (c.capacity_N, c.limit_state))
-        details = tuple((c.limit_state, c.capacity_N, c.formula_id, c.clause_ref) for c in computed)
+        details = ((
+            "report_context", member, context.code_id, context.edition_id, context.method, context.date_basis,
+        ),) + tuple((c.limit_state, c.capacity_N, c.formula_id, c.clause_ref) for c in computed)
         return CapacityResult(
             TENSION_CHECK_ID,
             tuple(sorted({c.clause_ref for c in computed})),
@@ -364,9 +366,23 @@ def verify_tension_report(report):
     computed = [c for c in report.components if c.status == STATUS_COMPUTED]
     if len(computed) != len(report.limit_states) or len(computed) != len(report.components):
         raise NotVerified("گزارش مهرشده باید برای تمام حالت‌های حدی مؤلفهٔ محاسبه‌شده داشته باشد")
-    expected_details = tuple((c.limit_state, c.capacity_N, c.formula_id, c.clause_ref) for c in computed)
+    provenance = gated.provenance.as_dict()
+    if (report.code_id, report.edition_id, report.date_basis) != (
+        provenance.get("code_id"), provenance.get("edition_id"), provenance.get("date_basis")
+    ):
+        raise NotVerified("هویت آیین‌نامه و تاریخ گزارش با سابقهٔ مهرشده یکی نیست")
+    if not report.inputs or report.inputs[-1].get("name") != DEMAND_PROPERTY:
+        raise NotVerified("ورودی آخر گزارش باید نیروی تقاضای محوری باشد")
+    if report.inputs[-1].get("value") != report.demand_N:
+        raise NotVerified("نیروی ورودی گزارش با تقاضای مهرشده یکی نیست")
+    if list(report.inputs[:-1]) != provenance.get("bounded_values"):
+        raise NotVerified("خواص ورودی گزارش با مقادیر متصل در سابقهٔ مهرشده یکی نیستند")
+    expected_details = (("report_context", report.member_id, report.code_id, report.edition_id,
+                         report.method, report.date_basis),) + tuple(
+        (c.limit_state, c.capacity_N, c.formula_id, c.clause_ref) for c in computed
+    )
     if gated.details != expected_details:
-        raise NotVerified("جزئیات مؤلفه‌ای گزارش با جزئیات مهرشدهٔ دروازه یکی نیست")
+        raise NotVerified("زمینه و جزئیات مؤلفه‌ای گزارش با جزئیات مهرشدهٔ دروازه یکی نیست")
     if gated.formula_ids != tuple(c.formula_id for c in computed):
         raise NotVerified("شناسهٔ فرمول‌های گزارش با نتیجهٔ مهرشده یکی نیست")
     if gated.clause_refs != tuple(sorted({c.clause_ref for c in computed})):
