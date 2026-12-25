@@ -67,6 +67,20 @@ class RecordValidationTest(unittest.TestCase):
                     record(p, section_modulus_y=bad)
                 self.assertEqual(p.steel_members["M1"], original)
 
+    def test_steel_restraint_flags_require_explicit_booleans_and_update_atomically(self):
+        p = cantilever()
+        record(p, lateral_brace_y=True, lateral_brace_z=False, end_torsion_restraint=True)
+        original = dict(p.steel_members["M1"])
+        for field in ("lateral_brace_y", "lateral_brace_z", "end_torsion_restraint"):
+            for bad in ("false", "true", 0, 1, None):
+                kwargs = dict(lateral_brace_y=True, lateral_brace_z=False,
+                              end_torsion_restraint=True)
+                kwargs[field] = bad
+                with self.subTest(field=field, value=bad):
+                    with self.assertRaises(SpaceProjectError):
+                        record(p, **kwargs)
+                    self.assertEqual(p.steel_members["M1"], original)
+
     def test_nonpositive_effective_length_is_refused(self):
         p = cantilever()
         for bad in (0.0, -1.0, float("nan")):
