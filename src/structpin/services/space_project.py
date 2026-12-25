@@ -615,6 +615,9 @@ class SpaceProject:
                          lateral_brace_y=False, lateral_brace_z=False, end_torsion_restraint=False,
                          section_modulus_y=None, section_modulus_z=None, reference=STEEL_REFERENCE):
         """ثبت یا جایگزینی رکورد فولادی عضو. طول‌ها طول مؤثر کاربر (m) هستند؛ هیچ ضریب K ساخته نمی‌شود."""
+        member_id = _name(member_id, "عضو")
+        section = _name(section, "مقطع")
+        material = _name(material, "مصالح")
         if member_id not in self.members:
             raise SpaceProjectError(f"عضو {member_id!r} وجود ندارد")
         if section not in self.sections:
@@ -887,16 +890,33 @@ class SpaceProject:
                 project.add_member_point(cname, row[0], row[1], *row[2:])
         for cname, factors in definition["combinations"].items():
             project.add_combination(cname, {c: f for c, f in factors})
-        for mid, rec in definition.get("steel_members", {}).items():
-            project.set_steel_member(mid, section=rec["section"], material=rec["material"],
-                                     effective_length_y=rec["effective_length_y"],
-                                     effective_length_z=rec["effective_length_z"],
-                                     lateral_brace_y=rec["lateral_brace_y"],
-                                     lateral_brace_z=rec["lateral_brace_z"],
-                                     end_torsion_restraint=rec["end_torsion_restraint"],
-                                     section_modulus_y=rec.get("section_modulus_y"),
-                                     section_modulus_z=rec.get("section_modulus_z"),
-                                     reference=rec["reference"])
+        steel_records = definition.get("steel_members", {})
+        if not isinstance(steel_records, dict):
+            raise SpaceProjectError("بخش رکوردهای فولادی در فایل پروژه معتبر نیست")
+        steel_required = {
+            "section", "material", "effective_length_y", "effective_length_z",
+            "lateral_brace_y", "lateral_brace_z", "end_torsion_restraint", "reference",
+        }
+        for mid, rec in steel_records.items():
+            if not isinstance(rec, dict):
+                raise SpaceProjectError(f"رکورد فولاد عضو {mid!r} باید دیکشنری باشد")
+            missing = steel_required - set(rec)
+            if missing:
+                raise SpaceProjectError(
+                    f"رکورد فولاد عضو {mid!r} ناقص است: " + "، ".join(sorted(missing))
+                )
+            try:
+                project.set_steel_member(mid, section=rec["section"], material=rec["material"],
+                                         effective_length_y=rec["effective_length_y"],
+                                         effective_length_z=rec["effective_length_z"],
+                                         lateral_brace_y=rec["lateral_brace_y"],
+                                         lateral_brace_z=rec["lateral_brace_z"],
+                                         end_torsion_restraint=rec["end_torsion_restraint"],
+                                         section_modulus_y=rec.get("section_modulus_y"),
+                                         section_modulus_z=rec.get("section_modulus_z"),
+                                         reference=rec["reference"])
+            except (KeyError, TypeError, ValueError) as exc:
+                raise SpaceProjectError(f"رکورد فولاد عضو {mid!r} معتبر نیست: {exc}") from exc
         concrete_definitions = definition.get("concrete_sections", {})
         if not isinstance(concrete_definitions, dict):
             raise SpaceProjectError("بخش مقاطع بتن در فایل پروژه معتبر نیست")
