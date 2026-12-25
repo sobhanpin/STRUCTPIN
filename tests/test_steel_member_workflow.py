@@ -474,6 +474,28 @@ class CorrelatedMechanicsReferenceTest(unittest.TestCase):
                 with self.assertRaises(SpaceProjectError):
                     design_member(project, "M1")
 
+    def test_unrepresentable_torsional_rigidity_is_rejected(self):
+        project = cantilever()
+        project.add_material("HUGE_E", E=1e308, nu=0.3)
+        project.add_section("HUGE_J", A=0.01, Iy=1e-4, Iz=1e-4, J=1e308)
+        project.assign_member("M1", material="HUGE_E", section="HUGE_J")
+        record(project, material="HUGE_E", section="HUGE_J")
+        project.analyze()
+        with self.assertRaises(SpaceProjectError):
+            design_member(project, "M1", names=("LC",))
+
+    def test_malformed_correlated_force_state_is_rejected_cleanly(self):
+        project = cantilever()
+        record(project)
+        valid = {"result": "LC", "x": 0.0, "side": "left",
+                 "N": 0.0, "Vy": 0.0, "Vz": 0.0, "T": 0.0, "My": 0.0, "Mz": 0.0}
+        for states in ((None,), ({**valid, "side": "middle"},),
+                       ({key: value for key, value in valid.items() if key != "T"},),
+                       ({**valid, "x": True},)):
+            with self.subTest(states=states):
+                with self.assertRaises(SpaceProjectError):
+                    correlated_mechanics_reference(project, "M1", states)
+
 
 if __name__ == "__main__":
     unittest.main()
