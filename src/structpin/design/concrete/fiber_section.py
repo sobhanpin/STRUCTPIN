@@ -138,8 +138,8 @@ class FiberSection:
 
             b = (1.0, dy, -dx)
             stiffness = fiber.law.tangent_modulus(strain, side=tangent_side) * fiber.area
-            for row in range(3):
-                for column in range(3):
+            for row in range(len(tangent)):
+                for column in range(len(tangent[row]))
                     tangent[row][column] += stiffness * b[row] * b[column]
         return SectionResponse(
             axial_force, moment_x, moment_y, tuple(states),

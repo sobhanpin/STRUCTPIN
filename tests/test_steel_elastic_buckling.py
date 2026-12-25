@@ -2,7 +2,7 @@ import math
 import unittest
 
 from structpin.services.space_project import SpaceProject, SpaceProjectError
-from structpin.services.steel_design import elastic_buckling_reference
+from structpin.services.steel_design import design_member, elastic_buckling_reference
 
 
 def column(*, length_y=3.0, length_z=2.0):
@@ -21,7 +21,7 @@ def column(*, length_y=3.0, length_z=2.0):
 
 class ElasticBucklingReferenceTests(unittest.TestCase):
     def test_ideal_euler_load_matches_independent_axis_calculations(self):
-        result = elastic_buckling_reference(column())
+        result = elastic_buckling_reference(column(), 'C1')
         self.assertEqual(result.status, "MECHANICS_ONLY_NOT_DESIGN_CAPACITY")
         self.assertIsNone(result.design_capacity_N)
         by_axis = {axis.axis: axis for axis in result.axes}
@@ -35,7 +35,7 @@ class ElasticBucklingReferenceTests(unittest.TestCase):
         )
 
     def test_slenderness_uses_area_and_the_matching_axis_inertia(self):
-        result = elastic_buckling_reference(column())
+        result = elastic_buckling_reference(column(), 'C1')
         by_axis = {axis.axis: axis for axis in result.axes}
         self.assertAlmostEqual(by_axis["y"].radius_of_gyration_m, 0.1)
         self.assertAlmostEqual(by_axis["y"].slenderness, 30.0)
@@ -43,14 +43,14 @@ class ElasticBucklingReferenceTests(unittest.TestCase):
         self.assertAlmostEqual(by_axis["z"].slenderness, 10.0)
 
     def test_shorter_effective_length_increases_ideal_critical_load(self):
-        long = elastic_buckling_reference(column(length_y=3.0))
-        short = elastic_buckling_reference(column(length_y=1.5))
+        long = elastic_buckling_reference(column(length_y=3.0), 'C1')
+        short = elastic_buckling_reference(column(length_y=1.5), 'C1')
         self.assertAlmostEqual(
             short.axes[0].ideal_critical_load_N / long.axes[0].ideal_critical_load_N, 4.0
         )
 
     def test_report_serialization_keeps_design_capacity_unavailable(self):
-        report = elastic_buckling_reference(column()).as_dict()
+        report = elastic_buckling_reference(column(), 'C1').as_dict()
         self.assertIsNone(report["design_capacity_N"])
         self.assertEqual(report["status"], "MECHANICS_ONLY_NOT_DESIGN_CAPACITY")
         self.assertTrue(report["limitations"])
