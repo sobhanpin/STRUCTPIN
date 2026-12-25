@@ -455,6 +455,13 @@ def correlated_mechanics_reference(project, member_id, force_states):
             raise SpaceProjectError(f"سمت ایستگاه در حالت نیروی شمارهٔ {index + 1} معتبر نیست")
         try:
             station = _finite_number(state.get("x"), "ایستگاه عضو")
+            member_length = _finite_positive_calculation(
+                project.member_length(member_id), "طول عضو برای ایستگاه نیرو"
+            )
+            if station < 0.0 or station > member_length:
+                raise SpaceProjectError(
+                    f"ایستگاه حالت نیروی هم‌زمان باید در بازهٔ [0, {member_length:g}] متر باشد"
+                )
             values = {key: _finite_number(state[key], f"نیروی هم‌زمان {key}")
                       for key in ("N", "Vy", "Vz", "T", "My", "Mz")}
         except (KeyError, TypeError, ValueError) as exc:
