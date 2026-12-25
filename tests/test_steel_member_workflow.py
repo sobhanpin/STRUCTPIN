@@ -120,6 +120,16 @@ class RecordValidationTest(unittest.TestCase):
         self.assertNotIn("M1", p.steel_members)
 
 
+    def test_incomplete_section_geometry_is_reported_without_raw_key_error(self):
+        p = cantilever()
+        record(p)
+        del p.sections["S1"]["Iy"]
+        with self.assertRaisesRegex(SpaceProjectError, "هندسی لازم"):
+            elastic_buckling_reference(p, "M1")
+        report = design_member(p, "M1")
+        self.assertIsNone(report.elastic_buckling)
+
+
 class RecordPersistenceTest(unittest.TestCase):
 
     def test_optional_section_moduli_survive_round_trip(self):
