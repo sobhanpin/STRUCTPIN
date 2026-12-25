@@ -37,6 +37,10 @@ class StressStrainLaw:
             raise ValueError("قانون باید دست‌کم دو جفت کرنش-تنش داشته باشد")
         if any(right[0] <= left[0] for left, right in zip(points, points[1:])):
             raise ValueError("کرنش نقاط قانون باید اکیداً صعودی باشد")
+        for left, right in zip(points, points[1:]):
+            slope = (right[1] - left[1]) / (right[0] - left[0])
+            if not math.isfinite(slope):
+                raise ValueError("شیب هر قطعهٔ قانون مصالح باید متناهی باشد")
         object.__setattr__(self, "points", points)
 
     def stress(self, strain):
@@ -46,7 +50,7 @@ class StressStrainLaw:
         for left, right in zip(self.points, self.points[1:]):
             if left[0] <= strain <= right[0]:
                 fraction = (strain - left[0]) / (right[0] - left[0])
-                return left[1] + fraction * (right[1] - left[1])
+                return _finite(left[1] + fraction * (right[1] - left[1]), "تنش محاسبه‌شده")
         raise ValueError("قانون مصالح برای کرنش داده‌شده بازهٔ معتبری ندارد")
 
     def tangent_modulus(self, strain, *, side="right"):
@@ -59,7 +63,7 @@ class StressStrainLaw:
         candidates = []
         for left, right in zip(self.points, self.points[1:]):
             if left[0] <= strain <= right[0]:
-                candidates.append((right[1] - left[1]) / (right[0] - left[0]))
+                candidates.append(_finite((right[1] - left[1]) / (right[0] - left[0]), "مدول مماسی"))
         if not candidates:
             raise ValueError("شیب مماسی برای کرنش داده‌شده موجود نیست")
         return candidates[-1] if side == "right" else candidates[0]
@@ -128,19 +132,23 @@ class FiberSection:
         for fiber in self.fibers:
             dx = fiber.x - reference_x
             dy = fiber.y - reference_y
-            strain = axial_strain + curvature_x * dy - curvature_y * dx
+            strain = _finite(axial_strain + curvature_x * dy - curvature_y * dx, "کرنش الیاف")
             stress = fiber.law.stress(strain)
-            force = stress * fiber.area
-            axial_force += force
-            moment_x += force * dy
-            moment_y -= force * dx
+            force = _finite(stress * fiber.area, "نیروی الیاف")
+            axial_force = _finite(axial_force + force, "نیروی محوری مقطع")
+            moment_x = _finite(moment_x + force * dy, "لنگر حول x")
+            moment_y = _finite(moment_y - force * dx, "لنگر حول y")
             states.append(FiberState(strain, stress, force))
 
             b = (1.0, dy, -dx)
-            stiffness = fiber.law.tangent_modulus(strain, side=tangent_side) * fiber.area
+            stiffness = _finite(fiber.law.tangent_modulus(strain, side=tangent_side) * fiber.area,
+                                 "سختی مماسی الیاف")
             for row in range(len(tangent)):
                 for column in range(len(tangent[row])):
-                    tangent[row][column] += stiffness * b[row] * b[column]
+                    tangent[row][column] = _finite(
+                        tangent[row][column] + stiffness * b[row] * b[column],
+                        "درایهٔ سختی مماسی مقطع",
+                    )
         return SectionResponse(
             axial_force, moment_x, moment_y, tuple(states),
             tuple(tuple(row) for row in tangent),

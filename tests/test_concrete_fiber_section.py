@@ -74,5 +74,23 @@ class FiberSectionTests(unittest.TestCase):
             FiberSection((object(),))
 
 
+    def test_non_finite_piecewise_tangent_is_rejected_at_construction(self):
+        with self.assertRaises(ValueError):
+            StressStrainLaw(((-1.0, -1e308), (1.0, 1e308)))
+
+    def test_overflowing_fiber_force_is_rejected(self):
+        law = StressStrainLaw(((-1.0, 1e308), (1.0, 1e308)))
+        section = FiberSection((Fiber(0.0, 0.0, 10.0, law),))
+        with self.assertRaises(ValueError):
+            section.evaluate(axial_strain=0.0)
+
+    def test_overflowing_section_resultant_sum_is_rejected(self):
+        law = StressStrainLaw(((-1.0, 1e308), (1.0, 1e308)))
+        section = FiberSection((Fiber(0.0, 0.0, 1.0, law),
+                                Fiber(0.0, 0.0, 1.0, law)))
+        with self.assertRaises(ValueError):
+            section.evaluate(axial_strain=0.0)
+
+
 if __name__ == "__main__":
     unittest.main()
