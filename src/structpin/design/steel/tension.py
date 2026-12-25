@@ -245,12 +245,14 @@ class TensionModule(GatedCapacityModule):
                                              formula.clause_ref, ()))
         self.components = tuple(computed)
         governing = min(computed, key=lambda c: (c.capacity_N, c.limit_state))
+        details = tuple((c.limit_state, c.capacity_N, c.formula_id, c.clause_ref) for c in computed)
         return CapacityResult(
             TENSION_CHECK_ID,
             tuple(sorted({c.clause_ref for c in computed})),
             tuple(c.formula_id for c in computed),
             capacity=governing.capacity_N,
             demand=demand_N,
+            details=details,
         )
 
 
@@ -355,9 +357,28 @@ def verify_tension_report(report):
         raise NotVerified("مهر گزارش با مهر نتیجهٔ دروازه یکی نیست")
     if gated.provenance.digest != report.provenance_digest:
         raise NotVerified("سابقهٔ گزارش با سابقهٔ نتیجهٔ دروازه یکی نیست")
+    if gated.check_id != TENSION_CHECK_ID:
+        raise NotVerified("شناسهٔ کنترل نتیجهٔ مهرشده با گزارش کشش همخوان نیست")
     if gated.demand != report.demand_N:
         raise NotVerified("نیروی گزارش با نیروی مهرشده یکی نیست")
-    computed = [c.capacity_N for c in report.components if c.status == STATUS_COMPUTED]
-    if not computed or gated.capacity != min(computed):
-        raise NotVerified("ظرفیت مهرشده با مؤلفه‌های محاسبه‌شده همخوان نیست")
+    computed = [c for c in report.components if c.status == STATUS_COMPUTED]
+    if len(computed) != len(report.limit_states) or len(computed) != len(report.components):
+        raise NotVerified("گزارش مهرشده باید برای تمام حالت‌های حدی مؤلفهٔ محاسبه‌شده داشته باشد")
+    expected_details = tuple((c.limit_state, c.capacity_N, c.formula_id, c.clause_ref) for c in computed)
+    if gated.details != expected_details:
+        raise NotVerified("جزئیات مؤلفه‌ای گزارش با جزئیات مهرشدهٔ دروازه یکی نیست")
+    if gated.formula_ids != tuple(c.formula_id for c in computed):
+        raise NotVerified("شناسهٔ فرمول‌های گزارش با نتیجهٔ مهرشده یکی نیست")
+    if gated.clause_refs != tuple(sorted({c.clause_ref for c in computed})):
+        raise NotVerified("ارجاعات بند گزارش با نتیجهٔ مهرشده یکی نیست")
+    if not computed or gated.capacity != min(c.capacity_N for c in computed):
+        raise NotVerified("ظرفیت حاکم مهرشده با مؤلفه‌های محاسبه‌شده همخوان نیست")
+    expected = assemble_report(
+        member_id=report.member_id, code_id=report.code_id, edition_id=report.edition_id,
+        method=report.method, date_basis=report.date_basis, limit_states=report.limit_states,
+        components=report.components, demand_N=report.demand_N, inputs=report.inputs,
+        reasons=report.reasons, gated=gated,
+    )
+    if expected.as_dict() != report.as_dict():
+        raise NotVerified("فیلدهای گزارش با نتیجهٔ محاسبه‌شده و مهرشده همخوان نیستند")
     return True
