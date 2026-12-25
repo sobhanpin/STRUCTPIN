@@ -352,6 +352,10 @@ def verify_tension_report(report):
     if report.gated_result is None:
         if report.gate_seal or report.provenance_digest or report.verdict != VERDICT_NOT_VERIFIABLE:
             raise NotVerified("گزارش بدون نتیجهٔ دروازه نباید مهر یا حکم کفایت داشته باشد")
+        if any(c.status != STATUS_NOT_VERIFIABLE or c.capacity_N is not None for c in report.components):
+            raise NotVerified("گزارش بدون نتیجهٔ دروازه نمی‌تواند مؤلفهٔ ظرفیت محاسبه‌شده داشته باشد")
+        if report.dcr is not None or report.governing_limit_state is not None or report.governing_capacity_N is not None:
+            raise NotVerified("گزارش بدون نتیجهٔ دروازه نباید DCR یا ظرفیت حاکم داشته باشد")
         return True
     gated = report.gated_result
     verify_gated_result(gated)
