@@ -5,9 +5,10 @@ import math
 import unittest
 
 from structpin.services.space_project import SpaceProject, SpaceProjectError
+from structpin.codes.errors import RegistryError
 from structpin.canonical_json import sha256_text, strict_json
 from structpin.services.steel_design import (
-    FAIL, LIMIT_STATES, NOT_VERIFIABLE, PASS, _finite_positive_calculation, design_member, evaluate_check, steel_member_report_text, elastic_buckling_reference, correlated_mechanics_reference,
+    FAIL, LIMIT_STATES, NOT_VERIFIABLE, PASS, _finite_positive_calculation, design_member, evaluate_check, steel_member_report_text, elastic_buckling_reference, correlated_mechanics_reference, provision_status,
 )
 
 L = 3.0
@@ -657,6 +658,30 @@ class CorrelatedMechanicsReferenceTest(unittest.TestCase):
             with self.subTest(states=states):
                 with self.assertRaises(SpaceProjectError):
                     correlated_mechanics_reference(project, "M1", states)
+
+
+class ProvisionStatusErrorBoundaryTests(unittest.TestCase):
+
+    def test_registry_lookup_failure_is_reported_as_not_verifiable(self):
+        class BrokenRegistry:
+            def get_edition(self, code_id, edition_id):
+                raise RegistryError("edition not found")
+
+        status, reason = provision_status(
+            "tension_yielding", BrokenRegistry(), "AISC", "360-22"
+        )
+        self.assertEqual(status, NOT_VERIFIABLE)
+        self.assertIn("edition not found", reason)
+
+    def test_unexpected_registry_failure_is_not_silently_downgraded(self):
+        class BrokenRegistry:
+            def get_edition(self, code_id, edition_id):
+                raise RuntimeError("unexpected programming failure")
+
+        with self.assertRaisesRegex(RuntimeError, "unexpected programming failure"):
+            provision_status(
+                "tension_yielding", BrokenRegistry(), "AISC", "360-22"
+            )
 
 
 if __name__ == "__main__":
