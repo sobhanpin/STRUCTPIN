@@ -292,6 +292,23 @@ class NominalShearStressReference:
 
 
 @dataclass(frozen=True)
+class NominalFlexuralStressReference:
+    """Elastic extreme-fiber stress estimates from user-supplied section moduli and member demand."""
+    bending_about_y_Nm: float
+    bending_about_z_Nm: float
+    section_modulus_y_m3: object
+    section_modulus_z_m3: object
+    elastic_stress_about_y_Pa: object
+    elastic_stress_about_z_Pa: object
+    status: str = "MECHANICS_ONLY_NOT_DESIGN_CAPACITY"
+    limitations: tuple = (
+        "مدول‌های مقطع ورودی کاربرند و باید با محورهای محلی/مرجع مقطع تطبیق داده شوند",
+        "بیشینه‌های دو صفحه ممکن است از ایستگاه یا حالت بار متفاوت باشند و اندرکنش هم‌زمان نیستند",
+        "تنش الاستیک، ظرفیت خمشی، کمانش جانبی-پیچشی یا حکم PASS/FAIL محاسبه نمی‌شود",
+    )
+
+
+@dataclass(frozen=True)
 class DesignReport:
     member: str
     complete: bool
@@ -305,6 +322,7 @@ class DesignReport:
     elastic_buckling: object = None  # مرجع اویلر مکانیکی؛ هرگز ظرفیت طراحی نیست
     nominal_axial_stress: object = None  # تنش میانگین N/A؛ مرجع مکانیکی، نه کنترل مقاومت
     nominal_shear_stress: object = None  # میانگین V/A روی سطح ناخالص؛ نه توزیع یا ظرفیت برش
+    nominal_flexural_stress: object = None  # M/S با مدول ورودی کاربر؛ مرجع مکانیکی غیرآیین‌نامه‌ای
 
 
 def nominal_axial_stress_reference(project, member_id, demand):
@@ -353,6 +371,33 @@ def nominal_shear_stress_reference(project, member_id, demand):
         _finite_number(shear_xy / area, "تنش برشی میانگین صفحه xy"),
         _finite_number(shear_xz / area, "تنش برشی میانگین صفحه xz"),
         area,
+    )
+
+
+def nominal_flexural_stress_reference(project, member_id, demand):
+    """Elastic extreme-fiber stress magnitudes M/S using explicit user-supplied section moduli."""
+    record = project.steel_members.get(member_id)
+    if record is None or not demand:
+        return None
+    member = project.members[member_id]
+    if record["section"] != member["section"]:
+        return None
+    sy = record.get("section_modulus_y")
+    sz = record.get("section_modulus_z")
+    if sy is None and sz is None:
+        return None
+    my = _finite_number(demand.get("moment_xz", (0.0, None, None, None))[0] or 0.0,
+                        "لنگر خمشی حول y")
+    mz = _finite_number(demand.get("moment_xy", (0.0, None, None, None))[0] or 0.0,
+                        "لنگر خمشی حول z")
+    if my < 0.0 or mz < 0.0:
+        raise SpaceProjectError("لنگرهای خمشی برای مرجع تنش باید نامنفی باشند")
+    sy_value = None if sy is None else _finite_positive_calculation(sy, "مدول مقطع حول y")
+    sz_value = None if sz is None else _finite_positive_calculation(sz, "مدول مقطع حول z")
+    return NominalFlexuralStressReference(
+        my, mz, sy_value, sz_value,
+        None if sy_value is None else _finite_number(my / sy_value, "تنش خمشی الاستیک حول y"),
+        None if sz_value is None else _finite_number(mz / sz_value, "تنش خمشی الاستیک حول z"),
     )
 
 
@@ -422,6 +467,8 @@ def design_member(project, member_id, names=None, capacity_source=None, registry
                               if record is not None and not conflicts else None),
         nominal_shear_stress=(nominal_shear_stress_reference(project, member_id, demand)
                               if record is not None and not conflicts else None),
+        nominal_flexural_stress=(nominal_flexural_stress_reference(project, member_id, demand)
+                                 if record is not None and not conflicts else None),
     )
 
 
@@ -467,6 +514,16 @@ def steel_member_report_text(report, issues_text=""):
             f"- صفحهٔ xy، V/A: {REGISTRY.convert(shear.average_shear_xy_Pa, 'Pa', 'MPa'):.9g} MPa",
             f"- صفحهٔ xz، V/A: {REGISTRY.convert(shear.average_shear_xz_Pa, 'Pa', 'MPa'):.9g} MPa",
             "- این مقدار میانگین روی سطح ناخالص است؛ توزیع واقعی برش جان/بال یا ظرفیت برشی نیست.",
+        ])
+    if report.nominal_flexural_stress is not None:
+        flexure = report.nominal_flexural_stress
+        lines.extend([
+            "",
+            "## تنش خمشی الاستیک M/S (مرجع مکانیکی)",
+            "",
+            f"- حول محور y: {'NOT_PROVIDED' if flexure.elastic_stress_about_y_Pa is None else format(REGISTRY.convert(flexure.elastic_stress_about_y_Pa, 'Pa', 'MPa'), '.9g') + ' MPa'}",
+            f"- حول محور z: {'NOT_PROVIDED' if flexure.elastic_stress_about_z_Pa is None else format(REGISTRY.convert(flexure.elastic_stress_about_z_Pa, 'Pa', 'MPa'), '.9g') + ' MPa'}",
+            "- این مقادیر با مدول مقطع ورودی کاربر محاسبه شده‌اند؛ ظرفیت خمشی یا اندرکنش هم‌زمان نیستند.",
         ])
     lines.extend(["", "## نسبت لاغری"])
     for axis, value in (report.slenderness or {}).items():

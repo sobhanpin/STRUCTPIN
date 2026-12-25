@@ -613,7 +613,7 @@ class SpaceProject:
 
     def set_steel_member(self, member_id, *, section, material, effective_length_y, effective_length_z,
                          lateral_brace_y=False, lateral_brace_z=False, end_torsion_restraint=False,
-                         reference=STEEL_REFERENCE):
+                         section_modulus_y=None, section_modulus_z=None, reference=STEEL_REFERENCE):
         """ثبت یا جایگزینی رکورد فولادی عضو. طول‌ها طول مؤثر کاربر (m) هستند؛ هیچ ضریب K ساخته نمی‌شود."""
         if member_id not in self.members:
             raise SpaceProjectError(f"عضو {member_id!r} وجود ندارد")
@@ -635,6 +635,14 @@ class SpaceProject:
             "lateral_brace_z": bool(lateral_brace_z),
             "end_torsion_restraint": bool(end_torsion_restraint),
         }
+        if section_modulus_y is not None:
+            self.steel_members[member_id]["section_modulus_y"] = _positive(
+                section_modulus_y, "مدول مقطع الاستیک حول y",
+            )
+        if section_modulus_z is not None:
+            self.steel_members[member_id]["section_modulus_z"] = _positive(
+                section_modulus_z, "مدول مقطع الاستیک حول z",
+            )
 
     def remove_steel_member(self, member_id):
         if member_id not in self.steel_members:
@@ -812,6 +820,8 @@ class SpaceProject:
                                      lateral_brace_y=rec["lateral_brace_y"],
                                      lateral_brace_z=rec["lateral_brace_z"],
                                      end_torsion_restraint=rec["end_torsion_restraint"],
+                                     section_modulus_y=rec.get("section_modulus_y"),
+                                     section_modulus_z=rec.get("section_modulus_z"),
                                      reference=rec["reference"])
         concrete_definitions = definition.get("concrete_sections", {})
         if not isinstance(concrete_definitions, dict):

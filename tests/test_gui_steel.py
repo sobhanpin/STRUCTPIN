@@ -82,6 +82,16 @@ class SteelGuiTest(unittest.TestCase):
         self.assertEqual(rec["effective_length_y"], 2.5)
         self.assertTrue(rec["lateral_brace_z"])
 
+    def test_member_record_accepts_optional_section_moduli(self):
+        self._save_record()
+        self.w.steel_panel.section_modulus_y.setValue(2e-4)
+        self.w.steel_panel.section_modulus_z.setValue(3e-4)
+        payloads = []
+        self.w.steel_panel.saveRecord.connect(lambda _mid, data: payloads.append(data))
+        self.w.steel_panel._on_save()
+        self.assertAlmostEqual(payloads[-1]["section_modulus_y"], 2e-4)
+        self.assertAlmostEqual(payloads[-1]["section_modulus_z"], 3e-4)
+
     def test_demand_capacity_table_never_shows_pass_or_fail_without_official_capacity(self):
         self._save_record()
         rows = self._table_text(self.w.steel_panel.table)

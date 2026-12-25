@@ -94,6 +94,14 @@ class RecordValidationTest(unittest.TestCase):
 
 class RecordPersistenceTest(unittest.TestCase):
 
+    def test_optional_section_moduli_survive_round_trip(self):
+        p = cantilever()
+        record(p, section_modulus_y=2e-4, section_modulus_z=3e-4)
+        q = SpaceProject.from_dict(json.loads(json.dumps(p.to_dict())))
+        self.assertAlmostEqual(q.steel_members["M1"]["section_modulus_y"], 2e-4)
+        self.assertAlmostEqual(q.steel_members["M1"]["section_modulus_z"], 3e-4)
+        self.assertEqual(q.digest(), p.digest())
+
     def test_record_survives_round_trip_with_identical_digest(self):
         p = cantilever()
         record(p, lateral_brace_z=True, effective_length_y=2.5)
@@ -159,6 +167,19 @@ class AnalyticDemandTest(unittest.TestCase):
         self.assertAlmostEqual(report.nominal_shear_stress.shear_xz_force_N, P, delta=1e-6)
         self.assertAlmostEqual(report.nominal_shear_stress.average_shear_xz_Pa, P / 0.01, delta=1e-6)
         self.assertEqual(report.nominal_shear_stress.status, "MECHANICS_ONLY_NOT_DESIGN_CAPACITY")
+        self.assertEqual(report.verdict, NOT_VERIFIABLE)
+
+    def test_elastic_flexural_stress_reference_uses_explicit_section_moduli(self):
+        p = cantilever()
+        record(p, section_modulus_y=2e-4, section_modulus_z=3e-4)
+        p.analyze()
+        report = design_member(p, "M1")
+        self.assertIsNotNone(report.nominal_flexural_stress)
+        self.assertAlmostEqual(report.nominal_flexural_stress.bending_about_y_Nm, P * L, delta=1e-6)
+        self.assertAlmostEqual(report.nominal_flexural_stress.elastic_stress_about_y_Pa,
+                               P * L / 2e-4, delta=1e-6)
+        self.assertAlmostEqual(report.nominal_flexural_stress.elastic_stress_about_z_Pa, 0.0, delta=1e-6)
+        self.assertEqual(report.nominal_flexural_stress.status, "MECHANICS_ONLY_NOT_DESIGN_CAPACITY")
         self.assertEqual(report.verdict, NOT_VERIFIABLE)
 
     def test_compression_case_produces_compression_demand_not_tension(self):

@@ -625,6 +625,10 @@ class SteelPanel(QWidget):
         self.lz = _spin(0.0, 4, 0.0, 1e6)
         f.addRow("طول مؤثر حول y (m)", self.ly)
         f.addRow("طول مؤثر حول z (m)", self.lz)
+        self.section_modulus_y = _spin(0.0, 9, 0.0, 1e6)
+        self.section_modulus_z = _spin(0.0, 9, 0.0, 1e6)
+        f.addRow("مدول مقطع الاستیک حول y (m³؛ اختیاری)", self.section_modulus_y)
+        f.addRow("مدول مقطع الاستیک حول z (m³؛ اختیاری)", self.section_modulus_z)
         self.brace_y = QCheckBox("مهار جانبی در جهت y")
         self.brace_z = QCheckBox("مهار جانبی در جهت z")
         self.torsion = QCheckBox("مهار پیچشی در دو انتها")
@@ -692,6 +696,8 @@ class SteelPanel(QWidget):
         default_length = member_length if member_length else 0.0
         self.ly.setValue(rec["effective_length_y"] if rec else default_length)
         self.lz.setValue(rec["effective_length_z"] if rec else default_length)
+        self.section_modulus_y.setValue(rec.get("section_modulus_y", 0.0) if rec else 0.0)
+        self.section_modulus_z.setValue(rec.get("section_modulus_z", 0.0) if rec else 0.0)
         self.brace_y.setChecked(bool(rec and rec["lateral_brace_y"]))
         self.brace_z.setChecked(bool(rec and rec["lateral_brace_z"]))
         self.torsion.setChecked(bool(rec and rec["end_torsion_restraint"]))
@@ -707,6 +713,8 @@ class SteelPanel(QWidget):
             "material": self.material.currentText(),
             "effective_length_y": self.ly.value(),
             "effective_length_z": self.lz.value(),
+            "section_modulus_y": self.section_modulus_y.value() or None,
+            "section_modulus_z": self.section_modulus_z.value() or None,
             "lateral_brace_y": self.brace_y.isChecked(),
             "lateral_brace_z": self.brace_z.isChecked(),
             "end_torsion_restraint": self.torsion.isChecked(),
@@ -757,6 +765,13 @@ class SteelPanel(QWidget):
                 f"صفحه xz {REGISTRY.convert(shear.average_shear_xz_Pa, 'Pa', 'MPa'):.6g} MPa "
                 "(سطح ناخالص؛ توزیع/ظرفیت نیست)"
             )
+        flexure = getattr(report, "nominal_flexural_stress", None)
+        if flexure:
+            fy = ("NOT_PROVIDED" if flexure.elastic_stress_about_y_Pa is None else
+                  f"{REGISTRY.convert(flexure.elastic_stress_about_y_Pa, 'Pa', 'MPa'):.6g} MPa")
+            fz = ("NOT_PROVIDED" if flexure.elastic_stress_about_z_Pa is None else
+                  f"{REGISTRY.convert(flexure.elastic_stress_about_z_Pa, 'Pa', 'MPa'):.6g} MPa")
+            lines.append(f"• تنش خمشی الاستیک M/S: حول y {fy}؛ حول z {fz} (مرجع مکانیکی، نه ظرفیت)")
         buckling = getattr(report, "elastic_buckling", None)
         if buckling:
             for axis in buckling["axes"]:
