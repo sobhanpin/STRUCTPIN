@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (
 )
 
 from structpin.services.space_project import NODAL_FIELDS, RESTRAINT_FIELDS
+from structpin.units import REGISTRY
 
 RANGE = 1e12
 
@@ -787,22 +788,22 @@ class ConcretePanel(QWidget):
 
         self.vertices = QPlainTextEdit()
         self.vertices.setMaximumHeight(90)
-        self.vertices.setPlaceholderText("هر خط: x,y بر حسب متر؛ رأس‌ها به ترتیب پیرامون مقطع")
-        form.addRow("رؤوس چندضلعی (m)", self.vertices)
+        self.vertices.setPlaceholderText("هر خط: x,y بر حسب میلی‌متر؛ رأس‌ها به ترتیب پیرامون مقطع")
+        form.addRow("رؤوس چندضلعی (mm)", self.vertices)
 
         self.bars = QPlainTextEdit()
         self.bars.setMaximumHeight(75)
-        self.bars.setPlaceholderText("هر خط: x,y,diameter بر حسب متر؛ اختیاری")
-        form.addRow("میلگردها (m)", self.bars)
+        self.bars.setPlaceholderText("هر خط: x,y,diameter بر حسب میلی‌متر؛ اختیاری")
+        form.addRow("میلگردها (mm)", self.bars)
 
         self.concrete_law = QPlainTextEdit()
         self.concrete_law.setMaximumHeight(90)
-        self.concrete_law.setPlaceholderText("هر خط: strain,stress(Pa)؛ کرنش صعودی، بدون برون‌یابی")
+        self.concrete_law.setPlaceholderText("هر خط: strain,stress(MPa)؛ کرنش صعودی، بدون برون‌یابی")
         form.addRow("قانون تنش-کرنش بتن", self.concrete_law)
 
         self.steel_law = QPlainTextEdit()
         self.steel_law.setMaximumHeight(75)
-        self.steel_law.setPlaceholderText("هر خط: strain,stress(Pa)؛ برای مقطع دارای میلگرد الزامی")
+        self.steel_law.setPlaceholderText("هر خط: strain,stress(MPa)؛ برای مقطع دارای میلگرد الزامی")
         form.addRow("قانون تنش-کرنش فولاد", self.steel_law)
 
         actions = QHBoxLayout()
@@ -901,15 +902,21 @@ class ConcretePanel(QWidget):
             return
         record = project.concrete_sections[current]
         self.name.setText(current)
-        self.vertices.setPlainText("\n".join(f"{x:.12g},{y:.12g}" for x, y in record["vertices"]))
+        self.vertices.setPlainText("\n".join(
+            f"{REGISTRY.convert(x, 'm', 'mm'):.12g},{REGISTRY.convert(y, 'm', 'mm'):.12g}"
+            for x, y in record["vertices"]
+        ))
         self.bars.setPlainText("\n".join(
-            f"{x:.12g},{y:.12g},{d:.12g}" for x, y, d in record["bars"]
+            f"{REGISTRY.convert(x, 'm', 'mm'):.12g},{REGISTRY.convert(y, 'm', 'mm'):.12g},"
+            f"{REGISTRY.convert(d, 'm', 'mm'):.12g}" for x, y, d in record["bars"]
         ))
         self.concrete_law.setPlainText("\n".join(
-            f"{strain:.12g},{stress:.12g}" for strain, stress in record["concrete_law"]
+            f"{strain:.12g},{REGISTRY.convert(stress, 'Pa', 'MPa'):.12g}"
+            for strain, stress in record["concrete_law"]
         ))
         self.steel_law.setPlainText("" if record["steel_law"] is None else "\n".join(
-            f"{strain:.12g},{stress:.12g}" for strain, stress in record["steel_law"]
+            f"{strain:.12g},{REGISTRY.convert(stress, 'Pa', 'MPa'):.12g}"
+            for strain, stress in record["steel_law"]
         ))
         self.record_status.setText(
             "مقطع ذخیره شده است؛ قوانین مصالح ورودی کاربرند و ظرفیت آیین‌نامه‌ای از این پنل محاسبه نمی‌شود."
@@ -965,9 +972,9 @@ class ConcretePanel(QWidget):
         lines = [
             f"وضعیت: {report.status}",
             "ظرفیت طراحی: NOT_VERIFIABLE — هیچ PASS/FAIL آیین‌نامه‌ای صادر نشده است.",
-            f"N = {response.axial_force:.6g} N",
-            f"Mx = {response.moment_x:.6g} N·m",
-            f"My = {response.moment_y:.6g} N·m",
+            f"N = {REGISTRY.convert(response.axial_force, 'N', 'kN'):.6g} kN",
+            f"Mx = {REGISTRY.convert(response.moment_x, 'N.m', 'kN.m'):.6g} kN·m",
+            f"My = {REGISTRY.convert(response.moment_y, 'N.m', 'kN.m'):.6g} kN·m",
             f"ε0 = {solution.axial_strain:.6g}; κx = {solution.curvature_x:.6g} 1/m; "
             f"κy = {solution.curvature_y:.6g} 1/m",
             f"تعداد تکرار حل تعادل: {solution.iterations}",
@@ -978,7 +985,8 @@ class ConcretePanel(QWidget):
             lines.append("محور خنثی یکتا ندارد (انحنای صفر).")
         else:
             lines.append(
-                f"محور خنثی از نقطهٔ ({axis.point_x:.6g}, {axis.point_y:.6g}) m "
+                f"محور خنثی از نقطهٔ ({REGISTRY.convert(axis.point_x, 'm', 'mm'):.6g}, "
+                f"{REGISTRY.convert(axis.point_y, 'm', 'mm'):.6g}) mm "
                 f"با زاویهٔ {axis.direction_angle_rad:.6g} rad عبور می‌کند."
             )
         mesh = report.mesh_convergence
@@ -1033,14 +1041,14 @@ class SteelConnectionPanel(QWidget):
 
         self.holes = QPlainTextEdit()
         self.holes.setMaximumHeight(100)
-        self.holes.setPlaceholderText("هر خط: hole_id,x,y,diameter بر حسب متر")
-        form.addRow("مختصات و قطر سوراخ‌ها (m)", self.holes)
+        self.holes.setPlaceholderText("هر خط: hole_id,x,y,diameter بر حسب میلی‌متر")
+        form.addRow("مختصات و قطر سوراخ‌ها (mm)", self.holes)
         self.dimensions = QPlainTextEdit()
         self.dimensions.setMaximumHeight(90)
         self.dimensions.setPlaceholderText(
-            "هر خط: نام_بعد,مقدار بر حسب متر؛ end_distance، hole_pitch و connected_thickness الزامی‌اند"
+            "هر خط: نام_بعد,مقدار بر حسب میلی‌متر؛ end_distance، hole_pitch و connected_thickness الزامی‌اند"
         )
-        form.addRow("ابعاد اتصال (m)", self.dimensions)
+        form.addRow("ابعاد اتصال (mm)", self.dimensions)
         self.source_label = QLineEdit("ورودی کاربر")
         form.addRow("شرح منبع هندسه", self.source_label)
 
@@ -1199,11 +1207,14 @@ class SteelConnectionPanel(QWidget):
         self.load_axis.setCurrentText(geometry.load_axis)
         self.load_sense.setCurrentText(str(geometry.load_sense))
         self.holes.setPlainText("\n".join(
-            f"{hole.hole_id},{hole.x.value_m:.12g},{hole.y.value_m:.12g},{hole.diameter.value_m:.12g}"
+            f"{hole.hole_id},{REGISTRY.convert(hole.x.value_m, 'm', 'mm'):.12g},"
+            f"{REGISTRY.convert(hole.y.value_m, 'm', 'mm'):.12g},"
+            f"{REGISTRY.convert(hole.diameter.value_m, 'm', 'mm'):.12g}"
             for hole in geometry.holes
         ))
         self.dimensions.setPlainText("\n".join(
-            f"{name},{length.value_m:.12g}" for name, length in geometry.dimensions
+            f"{name},{REGISTRY.convert(length.value_m, 'm', 'mm'):.12g}"
+            for name, length in geometry.dimensions
         ))
         self.source_label.setText(geometry.source.label)
         self.record_status.setText(

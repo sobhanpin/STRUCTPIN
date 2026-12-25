@@ -15,8 +15,8 @@ if HAVE_QT:
     from structpin.services.space_project import SpaceProject
 
 
-LAW = ((-0.01, -200e6), (0.0, 0.0), (0.01, 200e6))
-SQUARE = ((0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0))
+LAW = ((-0.01, -200.0), (0.0, 0.0), (0.01, 200.0))
+SQUARE = ((0.0, 0.0), (1000.0, 0.0), (1000.0, 1000.0), (0.0, 1000.0))
 
 
 @unittest.skipUnless(HAVE_QT, "PySide6 غیرقابل بارگذاری است")
@@ -43,6 +43,8 @@ class ConcreteGuiTest(unittest.TestCase):
         self.assertAlmostEqual(self.window.project.concrete_sections["C1"]["vertices"][1][0], 1.0)
         self.assertAlmostEqual(self.window.project.concrete_sections["C1"]["concrete_law"][0][1], -200e6)
         self.assertEqual(self.panel.current_section(), "C1")
+        self.assertIn("1000", self.panel.vertices.toPlainText())
+        self.assertIn("-200", self.panel.concrete_law.toPlainText())
         self.assertTrue(self.window.dirty)
 
     def test_panel_runs_mechanics_and_displays_not_verifiable_capacity(self):

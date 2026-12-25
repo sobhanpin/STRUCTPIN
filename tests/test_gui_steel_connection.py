@@ -33,15 +33,15 @@ CONNECTION = {
     "load_axis": "x",
     "load_sense": 1,
     "holes": (
-        ("H1", -0.05, -0.05, 0.02),
-        ("H2", 0.05, -0.05, 0.02),
-        ("H3", -0.05, 0.05, 0.02),
-        ("H4", 0.05, 0.05, 0.02),
+        ("H1", -50.0, -50.0, 20.0),
+        ("H2", 50.0, -50.0, 20.0),
+        ("H3", -50.0, 50.0, 20.0),
+        ("H4", 50.0, 50.0, 20.0),
     ),
     "dimensions": {
-        "end_distance": 0.04,
-        "hole_pitch": 0.1,
-        "connected_thickness": 0.01,
+        "end_distance": 40.0,
+        "hole_pitch": 100.0,
+        "connected_thickness": 10.0,
     },
     "source_label": "ورودی کاربر",
 }
@@ -66,6 +66,9 @@ class SteelConnectionGuiTest(unittest.TestCase):
         self.assertAlmostEqual(geometry.holes[0].x.value_m, -0.05)
         dimensions = dict(geometry.dimensions)
         self.assertAlmostEqual(dimensions["end_distance"].value_m, 0.04)
+        self.assertIn("-50", self.panel.holes.toPlainText())
+        self.assertIn("20", self.panel.holes.toPlainText())
+        self.assertIn("40", self.panel.dimensions.toPlainText())
         self.assertEqual(self.panel.current_connection(), "K1")
         self.window._analyze_steel_connection("K1", {
             "axial_force_N": 40000.0,
