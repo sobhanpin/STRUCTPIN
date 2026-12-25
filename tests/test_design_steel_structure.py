@@ -101,6 +101,16 @@ class MaterialModelTest(unittest.TestCase):
             g.get("Fu")
 
 
+class GateNumericValidationTest(unittest.TestCase):
+
+    def test_extreme_integer_tolerance_is_rejected_as_value_error(self):
+        with self.assertRaises(ValueError):
+            bind_non_code(
+                name="A", value=1.0, unit="mm2", origin=PropertyOrigin.USER,
+                label="[تست] مقدار", tolerance=10**1000,
+            )
+
+
 class CapacityContractTest(unittest.TestCase):
 
     def test_unimplemented_module_refuses_to_compute(self):

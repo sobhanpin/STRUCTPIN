@@ -71,9 +71,15 @@ def _name(value, kind):
 
 
 def _finite(value, where):
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise SpaceProjectError(f"{where} باید عدد متناهی باشد (مقدار: {value!r})")
-    return float(value)
+    try:
+        converted = float(value)
+    except (OverflowError, TypeError, ValueError) as exc:
+        raise SpaceProjectError(f"{where} باید عدد متناهی باشد (مقدار: {value!r})") from exc
+    if not math.isfinite(converted):
+        raise SpaceProjectError(f"{where} باید عدد متناهی باشد (مقدار: {value!r})")
+    return converted
 
 
 def _positive(value, where):

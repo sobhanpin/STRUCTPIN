@@ -49,6 +49,13 @@ class RecordValidationTest(unittest.TestCase):
         with self.assertRaises(SpaceProjectError):
             record(p, material="MISSING")
 
+    def test_unrepresentably_large_material_and_section_values_are_rejected_cleanly(self):
+        p = cantilever()
+        with self.assertRaises(SpaceProjectError):
+            p.add_material("HUGE", E=10**1000, nu=0.3)
+        with self.assertRaises(SpaceProjectError):
+            p.add_section("HUGE", A=10**1000, Iy=1.0, Iz=1.0, J=1.0)
+
     def test_nonpositive_effective_length_is_refused(self):
         p = cantilever()
         for bad in (0.0, -1.0, float("nan")):

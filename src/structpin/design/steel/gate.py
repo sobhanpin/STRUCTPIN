@@ -55,9 +55,15 @@ _TOKEN = object()
 
 
 def _finite_number(value, where):
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"{where} باید عدد متناهی باشد")
-    return float(value)
+    try:
+        converted = float(value)
+    except (OverflowError, TypeError, ValueError) as exc:
+        raise ValueError(f"{where} باید عدد متناهی باشد") from exc
+    if not math.isfinite(converted):
+        raise ValueError(f"{where} باید عدد متناهی باشد")
+    return converted
 
 
 def _conditions(triples):
