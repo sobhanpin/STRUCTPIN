@@ -1,5 +1,15 @@
-"""طراحی فولاد: معماری، مدل داده و رابط ماژول‌ها.
+"""Steel design foundations and mechanics-only references.
 
-وضعیت: فقط ساختار. هیچ فرمول ظرفیت یا ضریب آیین‌نامه‌ای اجرا نمی‌شود؛ هر تابع ظرفیت با
-CodeNotVerified/NotVerified متوقف می‌شود تا زمان تأیید ویرایش در codes/.
+Code-based capacities remain gated on traceable, verified provisions.
 """
+from structpin.design.steel.bolt_group_mechanics import (
+    BoltForce,
+    BoltGroupResponse,
+    analyze_elastic_bolt_group,
+)
+
+__all__ = [
+    "BoltForce",
+    "BoltGroupResponse",
+    "analyze_elastic_bolt_group",
+]

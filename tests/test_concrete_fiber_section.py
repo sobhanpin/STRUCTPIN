@@ -80,6 +80,17 @@ class FiberSectionTests(unittest.TestCase):
             FiberSection((object(),))
 
 
+    def test_unrepresentable_strain_or_stress_spans_are_rejected(self):
+        with self.assertRaises(ValueError):
+            StressStrainLaw(((-1e308, -1.0), (1e308, 1.0)))
+        with self.assertRaises(ValueError):
+            StressStrainLaw(((-0.01, -1e308), (0.01, 1e308)))
+
+    def test_large_but_representable_stress_strain_interval_interpolates_correctly(self):
+        law = StressStrainLaw(((-1e307, -1e307), (1e307, 1e307)))
+        self.assertAlmostEqual(law.stress(0.0), 0.0)
+        self.assertAlmostEqual(law.tangent_modulus(0.0), 1.0)
+
     def test_non_finite_piecewise_tangent_is_rejected_at_construction(self):
         with self.assertRaises(ValueError):
             StressStrainLaw(((-1.0, -1e308), (1.0, 1e308)))

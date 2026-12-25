@@ -28,6 +28,14 @@ def _positive(value, name):
     return value
 
 
+def _segment_slope(left, right):
+    strain_span = _finite(right[0] - left[0], "بازهٔ کرنش قانون مصالح")
+    stress_span = _finite(right[1] - left[1], "بازهٔ تنش قانون مصالح")
+    if strain_span <= 0.0:
+        raise ValueError("بازهٔ کرنش قانون مصالح باید مثبت باشد")
+    return _finite(stress_span / strain_span, "مدول مماسی")
+
+
 @dataclass(frozen=True)
 class StressStrainLaw:
     """قانون تنش-کرنش خطی-تکه‌ای؛ نقاط به ترتیب کرنش و با تنش پاسکال."""
@@ -44,9 +52,7 @@ class StressStrainLaw:
         if any(right[0] <= left[0] for left, right in zip(points, points[1:])):
             raise ValueError("کرنش نقاط قانون باید اکیداً صعودی باشد")
         for left, right in zip(points, points[1:]):
-            slope = (right[1] - left[1]) / (right[0] - left[0])
-            if not math.isfinite(slope):
-                raise ValueError("شیب هر قطعهٔ قانون مصالح باید متناهی باشد")
+            _segment_slope(left, right)
         object.__setattr__(self, "points", points)
 
     def stress(self, strain):
@@ -55,8 +61,10 @@ class StressStrainLaw:
             raise ValueError("کرنش خارج از بازهٔ قانون مصالح است؛ برون‌یابی مجاز نیست")
         for left, right in zip(self.points, self.points[1:]):
             if left[0] <= strain <= right[0]:
-                fraction = (strain - left[0]) / (right[0] - left[0])
-                return _finite(left[1] + fraction * (right[1] - left[1]), "تنش محاسبه‌شده")
+                strain_span = _finite(right[0] - left[0], "بازهٔ کرنش قانون مصالح")
+                stress_span = _finite(right[1] - left[1], "بازهٔ تنش قانون مصالح")
+                fraction = _finite((strain - left[0]) / strain_span, "نسبت درون‌یابی")
+                return _finite(left[1] + fraction * stress_span, "تنش محاسبه‌شده")
         raise ValueError("قانون مصالح برای کرنش داده‌شده بازهٔ معتبری ندارد")
 
     def tangent_modulus(self, strain, *, side="right"):
@@ -69,7 +77,7 @@ class StressStrainLaw:
         candidates = []
         for left, right in zip(self.points, self.points[1:]):
             if left[0] <= strain <= right[0]:
-                candidates.append(_finite((right[1] - left[1]) / (right[0] - left[0]), "مدول مماسی"))
+                candidates.append(_segment_slope(left, right))
         if not candidates:
             raise ValueError("شیب مماسی برای کرنش داده‌شده موجود نیست")
         return candidates[-1] if side == "right" else candidates[0]
