@@ -690,7 +690,9 @@ class SpaceProject:
     def member_diagram(self, name, member_id, n_points=16):
         """ایستگاه‌های نیروی داخلی یک عضو از نتیجهٔ verified و بارهای واقعی همان مدل."""
         from structpin.fem.internal_forces_3d import member_forces_at
-        from structpin.services.member_diagrams import UNITS, PLANE_INFO, governing, plane_series, station_plan
+        from structpin.services.member_diagrams import (
+            UNITS, PLANE_INFO, governing, plane_series, shear_zero_stations, station_plan,
+        )
 
         model = self.analysis_model(name)
         if member_id not in model.members:
@@ -703,6 +705,13 @@ class SpaceProject:
         plan = station_plan(length, n_points, points)
         end_view = SimpleNamespace(member_end_actions=result["member_end_actions"])
         stations = member_forces_at(model, end_view, member_id, plan)
+        # Within each point-load-free interval, Vy/Vz are linear under constant UDL.
+        # Their exact zeros locate the interior extrema of Mz/My; include them in
+        # both the plotted diagram and the member demand envelope.
+        roots = shear_zero_stations(stations)
+        if roots:
+            expanded_plan = sorted(set(plan).union(roots), key=lambda row: (row[0], 0 if row[1] == "left" else 1))
+            stations = member_forces_at(model, end_view, member_id, expanded_plan)
         series = {pl: plane_series(stations, pl) for pl in PLANE_INFO}
         return {
             "result": name,

@@ -17,6 +17,8 @@ PLANE_INFO = {
     "xz": {"shear": "Vz", "moment": "My", "moment_sign": -1,
            "label": "صفحهٔ xz (بار در جهت محلی z): V = Vz، M = −My"},
 }
+import math
+
 from structpin.unit_names import FORCE, LENGTH, MOMENT  # noqa: E402
 UNITS = {"length": LENGTH, "force": FORCE, "moment": MOMENT}
 
@@ -58,3 +60,31 @@ def station_plan(length, n_points, point_positions):
         stations.append((a, "right"))
     stations.sort(key=lambda s: (s[0], 0 if s[1] == "left" else 1))
     return stations
+
+
+
+def shear_zero_stations(stations):
+    """ایستگاه دقیق صفرشدن Vy/Vz در بازه‌های بدون بار متمرکز.
+
+    چون برش تحت UDL در هر بازه خطی است، صفر برش نقطهٔ اکسترمم لنگر متناظر است.
+    بازه‌های دو سوی بار متمرکز با زوج left/right جدا می‌شوند و هرگز از روی جهش
+    برش، ریشهٔ کاذب ساخته نمی‌شود.
+    """
+    roots = set()
+    for start, end in zip(stations, stations[1:]):
+        x0, x1 = start["x"], end["x"]
+        if x1 <= x0:
+            continue
+        for component in ("Vy", "Vz"):
+            v0, v1 = start[component], end[component]
+            if not (math.isfinite(v0) and math.isfinite(v1)):
+                raise ValueError(f"نیروی برشی {component} باید متناهی باشد")
+            if not ((v0 < 0.0 < v1) or (v1 < 0.0 < v0)):
+                continue
+            scale = max(abs(v0), abs(v1))
+            a, b = v0 / scale, v1 / scale
+            fraction = a / (a - b)
+            x = x0 + (x1 - x0) * fraction
+            if x0 < x < x1 and math.isfinite(x):
+                roots.add(x)
+    return tuple((x, "right") for x in sorted(roots))

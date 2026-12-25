@@ -237,8 +237,6 @@ class StationRefusalTest(unittest.TestCase):
             governing([])
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 class PlaneSeriesSignTest(unittest.TestCase):
@@ -267,3 +265,36 @@ class PlaneSeriesSignTest(unittest.TestCase):
         d = diagram(simply_supported(L=4.0, udl=-1000.0, direction="z"), n=8)
         left = next(r for r in d["planes"]["xz"]["series"] if abs(r[0]) < TOL)
         self.assertAlmostEqual(left[2], 2000.0, delta=TOL)
+
+
+class ExactMomentExtremaStationTest(unittest.TestCase):
+
+    def test_coarse_station_plan_adds_exact_midspan_zero_shear_and_moment_peak(self):
+        for direction, plane in (("y", "xy"), ("z", "xz")):
+            with self.subTest(direction=direction):
+                d = diagram(simply_supported(L=4.0, udl=-1000.0, direction=direction), n=3)
+                peak = next(st for st in d["stations"] if abs(st["x"] - 2.0) < TOL)
+                self.assertAlmostEqual(shear(peak, plane), 0.0, delta=TOL)
+                self.assertAlmostEqual(sag_moment(peak, plane), 2000.0, delta=TOL)
+                self.assertAlmostEqual(d["planes"][plane]["governing"]["moment_at_x"], 2.0, delta=TOL)
+
+    def test_zero_search_does_not_interpolate_across_point_load_jump(self):
+        p = simply_supported(L=4.0, point=(1.5, -1000.0), direction="z")
+        p.analyze()
+        d = p.member_diagram("LC", "M1", n_points=1)
+        at_load = [st for st in d["stations"] if abs(st["x"] - 1.5) < TOL]
+        self.assertEqual({st["side"] for st in at_load}, {"left", "right"})
+        self.assertFalse(any(abs(st["x"] - 1.5) < TOL and st["side"] not in ("left", "right")
+                             for st in d["stations"]))
+
+    def test_zero_shear_station_is_reported_in_member_demand_states(self):
+        from structpin.services.member_envelope import member_envelope
+        p = simply_supported(L=4.0, udl=-1000.0, direction="z")
+        p.analyze()
+        envelope = member_envelope(p, "M1", names=("LC",))
+        self.assertTrue(any(abs(row["x"] - 2.0) < TOL for row in envelope.force_states))
+
+
+
+if __name__ == "__main__":
+    unittest.main()
