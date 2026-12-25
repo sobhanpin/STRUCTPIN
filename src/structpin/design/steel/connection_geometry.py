@@ -231,6 +231,7 @@ def build_connection_geometry(*, member_id, section_id, catalogue_ref, connectio
     for h in holes:
         if not isinstance(h, Hole):
             raise ValueError("سوراخ باید Hole باشد")
+        _text(h.hole_id, "شناسهٔ سوراخ")
         _check_length(h.x)
         _check_length(h.y)
         _check_length(h.diameter)
