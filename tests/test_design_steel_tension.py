@@ -448,6 +448,11 @@ class ContractTest(unittest.TestCase):
         with self.assertRaises(NotVerified):
             verify_tension_report(report)
 
+    def test_report_rejects_overflowing_demand_capacity_ratio(self):
+        components = [self._comp(GROSS_YIELDING, 1e-308), self._comp(NET_RUPTURE, 2e-308)]
+        with self.assertRaises(ValueError):
+            self._assemble(components, 1e308)
+
     def test_component_contract_rejects_bad_values(self):
         with self.assertRaises(ValueError):
             TensionComponent(GROSS_YIELDING, STATUS_COMPUTED, 0.0, "f", CLAUSE, ())

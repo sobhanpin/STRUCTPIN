@@ -185,6 +185,8 @@ def assemble_report(*, member_id, code_id, edition_id, method, date_basis, limit
     if complete and not not_computed:
         governing = min(ordered, key=lambda c: (c.capacity_N, c.limit_state))
         dcr = demand_N / governing.capacity_N
+        if not math.isfinite(dcr):
+            raise ValueError("نسبت تقاضا به ظرفیت خارج از محدودهٔ عددی قابل نمایش است")
         verdict = VERDICT_WITHIN if dcr <= 1 else VERDICT_EXCEEDS
 
     return TensionCheckReport(
