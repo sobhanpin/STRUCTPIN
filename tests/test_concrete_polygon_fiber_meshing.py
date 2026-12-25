@@ -69,6 +69,21 @@ class PolygonFiberMeshingTests(unittest.TestCase):
         self.assertEqual(len(correction_states), 1)
         self.assertLess(correction_states[0].force, 0.0)
 
+    def test_reinforced_polygon_mesh_flows_into_axial_equilibrium_solver(self):
+        from structpin.design.concrete import ReinforcingBar, solve_axial_equilibrium
+        section = PolygonConcreteSection(
+            ((0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)),
+            (ReinforcingBar(0.5, 0.5, 0.1),),
+        )
+        steel_law = StressStrainLaw(((-0.01, -2e9), (0.0, 0.0), (0.01, 2e9)))
+        fibers = polygon_to_fiber_section(section, self.law, steel_law=steel_law, subdivisions=2)
+        result = solve_axial_equilibrium(
+            fibers, curvature_x=0.0005, target_axial_force_N=0.0,
+            axial_strain_bounds=(-0.001, 0.001),
+        )
+        self.assertAlmostEqual(result.response.axial_force, 0.0, delta=1e-6)
+        self.assertEqual(result.status, "MECHANICS_ONLY_NOT_DESIGN_CAPACITY")
+
     def test_invalid_subdivision_or_law_is_rejected(self):
         section = PolygonConcreteSection(((0.0, 0.0), (1.0, 0.0), (0.0, 1.0)))
         for bad in (-1, 7, True, 1.5):
