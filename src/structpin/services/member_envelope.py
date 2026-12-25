@@ -73,6 +73,7 @@ def member_envelope(project, member_id, names=None):
         for st in d["stations"]:
             consider("N_max", st["N"], name, st["x"], st["side"], signed=True)
             consider("N_min", -st["N"], name, st["x"], st["side"], signed=True)
+            consider("T_max_abs", st["T"], name, st["x"], st["side"], signed=False)
         for plane, info in PLANE_INFO.items():
             vkey = f"{info['shear']}_max_abs"
             mkey = f"M_{plane}_max_abs"
