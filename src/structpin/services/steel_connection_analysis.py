@@ -1,5 +1,6 @@
 """Service pipeline for elastic bolted-connection mechanics; no code capacities."""
 from dataclasses import dataclass
+import math
 
 from structpin.design.steel.connection_geometry import (
     geometry_from_dict,
@@ -48,6 +49,57 @@ class SteelConnectionAnalysisReport:
     )
 
 
+def _validate_combined_response(geometry, response):
+    """Treat the mechanics result as untrusted until identity and equilibrium reconcile."""
+    if response.member_id != geometry.member_id:
+        raise ValueError("شناسه عضو در پاسخ مکانیکی با هندسه یکسان نیست")
+    digest = geometry.digest()
+    if response.geometry_sha256 != digest:
+        raise ValueError("هش هندسه در پاسخ مکانیکی با ورودی یکسان نیست")
+    if response.is_test_data != geometry.source.is_test_data:
+        raise ValueError("نشان داده آزمایشی پاسخ با منبع هندسه یکسان نیست")
+
+    axial = response.axial_response
+    shear = response.shear_response
+    for component in (axial, shear):
+        if component.member_id != geometry.member_id or component.geometry_sha256 != digest:
+            raise ValueError("هویت هندسه در زیرپاسخ مکانیکی یکسان نیست")
+        if component.is_test_data != geometry.source.is_test_data:
+            raise ValueError("منشأ زیرپاسخ مکانیکی با هندسه یکسان نیست")
+
+    expected_ids = tuple(hole.hole_id for hole in geometry.holes)
+    axial_ids = tuple(item.hole_id for item in axial.bolt_forces)
+    shear_ids = tuple(item.hole_id for item in shear.bolt_forces)
+    combined_ids = tuple(item.hole_id for item in response.bolt_forces)
+    if not expected_ids or axial_ids != expected_ids or shear_ids != expected_ids or combined_ids != expected_ids:
+        raise ValueError("هویت یا ترتیب پیچ‌ها در پاسخ مکانیکی با هندسه یکسان نیست")
+
+    def reconcile(actual, expected, label):
+        if not math.isfinite(actual) or not math.isclose(actual, expected, rel_tol=1e-9, abs_tol=1e-6):
+            raise ValueError(f"تعادل {label} در پاسخ مکانیکی برقرار نیست")
+
+    for actual, expected, label in (
+        (axial.recovered_axial_force_N, axial.applied_axial_force_N, "نیروی محوری"),
+        (axial.recovered_moment_x_Nm, axial.applied_moment_x_Nm, "لنگر x"),
+        (axial.recovered_moment_y_Nm, axial.applied_moment_y_Nm, "لنگر y"),
+        (shear.recovered_shear_x_N, shear.applied_shear_x_N, "برش x"),
+        (shear.recovered_shear_y_N, shear.applied_shear_y_N, "برش y"),
+        (shear.recovered_moment_z_Nm, shear.applied_moment_z_Nm, "لنگر z"),
+    ):
+        reconcile(actual, expected, label)
+
+    for bolt in response.bolt_forces:
+        values = (bolt.axial_force_N, bolt.shear_x_N, bolt.shear_y_N,
+                  bolt.resultant_shear_N, bolt.resultant_force_N)
+        if any(isinstance(value, bool) or not isinstance(value, (int, float))
+               or not math.isfinite(value) for value in values):
+            raise ValueError("نیروی پیچ در پاسخ مکانیکی باید متناهی و عددی باشد")
+        reconcile(bolt.resultant_shear_N, math.hypot(bolt.shear_x_N, bolt.shear_y_N),
+                  f"برآیند برش پیچ {bolt.hole_id}")
+        reconcile(bolt.resultant_force_N, math.hypot(bolt.axial_force_N, bolt.resultant_shear_N),
+                  f"برآیند کل پیچ {bolt.hole_id}")
+
+
 def analyze_steel_connection(
     project,
     connection_name,
@@ -79,6 +131,7 @@ def analyze_steel_connection(
             shear_y_N=shear_y_N,
             moment_z_Nm=moment_z_Nm,
         )
+        _validate_combined_response(geometry, response)
     except (AttributeError, KeyError, TypeError, ValueError, OverflowError) as exc:
         raise SpaceProjectError(
             f"تحلیل مکانیکی اتصال {connection_name!r} ناموفق بود: {exc}"
