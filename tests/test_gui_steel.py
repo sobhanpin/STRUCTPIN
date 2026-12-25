@@ -82,6 +82,12 @@ class SteelGuiTest(unittest.TestCase):
         self.assertEqual(rec["effective_length_y"], 2.5)
         self.assertTrue(rec["lateral_brace_z"])
 
+    def test_record_edits_invalidate_previous_steel_report(self):
+        self._save_record()
+        self.assertTrue(self.w.steel_panel.export_report_button.isEnabled())
+        self.w.steel_panel.section_modulus_y.setValue(2e-4)
+        self.assertFalse(self.w.steel_panel.export_report_button.isEnabled())
+
     def test_member_record_accepts_optional_section_moduli(self):
         self._save_record()
         self.w.steel_panel.section_modulus_y.setValue(2e-4)

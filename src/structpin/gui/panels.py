@@ -664,12 +664,27 @@ class SteelPanel(QWidget):
         layout.addWidget(self.export_report_button)
         self._last_report = None
         self._last_issues_text = ""
+        self._loading = False
+        for control in (self.member, self.section, self.material):
+            control.currentIndexChanged.connect(self._invalidate_report)
+        for control in (self.ly, self.lz, self.section_modulus_y, self.section_modulus_z):
+            control.valueChanged.connect(self._invalidate_report)
+        for control in (self.brace_y, self.brace_z, self.torsion):
+            control.toggled.connect(self._invalidate_report)
         layout.addStretch(1)
+
+    def _invalidate_report(self, *_args):
+        if self._loading:
+            return
+        self._last_report = None
+        self.export_report_button.setEnabled(False)
+        self.record_status.setText("ورودی رکورد فولاد تغییر کرده است؛ گزارش قبلی باطل شد. ابتدا رکورد را ذخیره و دوباره تحلیل کنید.")
 
     def current_member(self):
         return self.member.currentData()
 
     def load(self, project, member_id, member_length=None):
+        self._loading = True
         self._last_report = None
         self.export_report_button.setEnabled(False)
         self.member.blockSignals(True)
@@ -686,6 +701,7 @@ class SteelPanel(QWidget):
         mid = self.current_member()
         if mid is None:
             self.record_status.setText("هیچ عضوی در مدل نیست")
+            self._loading = False
             return
         rec = project.steel_members.get(mid)
         member = project.members[mid]
@@ -703,6 +719,7 @@ class SteelPanel(QWidget):
         self.torsion.setChecked(bool(rec and rec["end_torsion_restraint"]))
         self.record_status.setText("رکورد ذخیره شده است" if rec else
                                    "رکوردی ذخیره نشده است؛ طول‌ها را وارد و ذخیره کنید")
+        self._loading = False
 
     def _on_save(self):
         mid = self.current_member()
