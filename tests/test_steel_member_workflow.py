@@ -5,7 +5,7 @@ import unittest
 
 from structpin.services.space_project import SpaceProject, SpaceProjectError
 from structpin.services.steel_design import (
-    FAIL, LIMIT_STATES, NOT_VERIFIABLE, PASS, design_member, evaluate_check,
+    FAIL, LIMIT_STATES, NOT_VERIFIABLE, PASS, _finite_positive_calculation, design_member, evaluate_check,
 )
 
 L = 3.0
@@ -187,6 +187,16 @@ class StaleAndMissingTest(unittest.TestCase):
         rep = design_member(p, "M1")
         self.assertEqual(rep.demand, {})
         self.assertTrue(any("failed" in r for r in rep.reasons))
+
+
+class MechanicsNumericGuardTest(unittest.TestCase):
+
+    def test_positive_mechanics_guard_converts_and_rejects_extreme_values(self):
+        self.assertEqual(_finite_positive_calculation(2, "test"), 2.0)
+        for bad in (True, 0.0, -1.0, float("nan"), float("inf"), 10**1000):
+            with self.subTest(value=type(bad).__name__):
+                with self.assertRaises(SpaceProjectError):
+                    _finite_positive_calculation(bad, "test")
 
 
 class CapacityAndVerdictTest(unittest.TestCase):

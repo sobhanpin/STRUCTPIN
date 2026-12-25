@@ -143,10 +143,16 @@ def provision_status(limit_code, registry=None, code_id=None, edition_id=None):
 
 
 def _finite_positive_calculation(value, label):
-    """Reject non-finite, zero, or negative derived mechanics values."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0.0:
+    """Convert and validate a positive finite mechanics input without leaking OverflowError."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise SpaceProjectError(f"{label} خارج از محدودهٔ عددی متناهی و مثبت است")
-    return float(value)
+    try:
+        converted = float(value)
+    except (OverflowError, TypeError, ValueError) as exc:
+        raise SpaceProjectError(f"{label} خارج از محدودهٔ عددی متناهی و مثبت است") from exc
+    if not math.isfinite(converted) or converted <= 0.0:
+        raise SpaceProjectError(f"{label} خارج از محدودهٔ عددی متناهی و مثبت است")
+    return converted
 
 
 def slenderness(project, member_id):
@@ -229,20 +235,13 @@ def elastic_buckling_reference(project, member_id):
     if errors:
         raise SpaceProjectError("رکورد فولاد معتبر نیست: " + "؛ ".join(i.message for i in errors))
     material, section = project.materials[record["material"]], project.sections[record["section"]]
-    E, area = material["E"], section["A"]
-    if not (isinstance(E, (int, float)) and not isinstance(E, bool) and math.isfinite(E) and E > 0
-            and isinstance(area, (int, float)) and not isinstance(area, bool)
-            and math.isfinite(area) and area > 0):
-        raise SpaceProjectError("مدول الاستیسیته و مساحت باید متناهی و مثبت باشند")
+    E = _finite_positive_calculation(material["E"], "مدول الاستیسیته")
+    area = _finite_positive_calculation(section["A"], "مساحت مقطع")
     axes = []
     for axis, inertia_key, length_key in (("y", "Iy", "effective_length_y"),
                                            ("z", "Iz", "effective_length_z")):
-        inertia, length = section[inertia_key], record[length_key]
-        if not (isinstance(inertia, (int, float)) and not isinstance(inertia, bool)
-                and math.isfinite(inertia) and inertia > 0
-                and isinstance(length, (int, float)) and not isinstance(length, bool)
-                and math.isfinite(length) and length > 0):
-            raise SpaceProjectError(f"خواص مقطع یا طول مؤثر حول محور {axis} معتبر نیست")
+        inertia = _finite_positive_calculation(section[inertia_key], f"ممان اینرسی حول محور {axis}")
+        length = _finite_positive_calculation(record[length_key], f"طول مؤثر حول محور {axis}")
         ratio = _finite_positive_calculation(inertia / area, f"نسبت I/A حول محور {axis}")
         radius = _finite_positive_calculation(math.sqrt(ratio), f"شعاع ژیراسیون حول محور {axis}")
         slenderness_value = _finite_positive_calculation(length / radius, f"نسبت لاغری حول محور {axis}")
