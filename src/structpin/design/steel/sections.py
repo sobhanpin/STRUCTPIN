@@ -44,6 +44,8 @@ class SectionRecord:
             raise ValueError("خاصیت مقطع باید BoundValue از bind_official / bind_non_code باشد")
         if bound.name != name:
             raise ValueError(f"نام مقدار {bound.name!r} با نام خاصیت {name!r} یکی نیست")
+        if any((item.origin is PropertyOrigin.SYNTHETIC) != self.is_test_data for item in self._props.values()):
+            raise ValueError("پرچم آزمایشی مقطع پس از ثبت خواص تغییر کرده و با داده‌های موجود ناسازگار است")
         if (bound.origin is PropertyOrigin.SYNTHETIC) != self.is_test_data:
             raise ValueError("داده آزمایشی و معتبر نباید در یک مقطع مخلوط شوند")
         validate_bound_state(bound)
