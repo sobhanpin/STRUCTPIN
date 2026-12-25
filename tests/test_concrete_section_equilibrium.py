@@ -49,6 +49,29 @@ class SectionEquilibriumSolverTests(unittest.TestCase):
         self.assertAlmostEqual(solved.curvature_x, 0.0004, places=10)
         self.assertAlmostEqual(solved.curvature_y, -0.0003, places=10)
 
+    def test_equilibrium_solver_handles_reinforced_polygon_area_corrections(self):
+        from structpin.design.concrete import (
+            PolygonConcreteSection, ReinforcingBar, polygon_to_fiber_section,
+        )
+        steel_law = StressStrainLaw(((-0.01, -2e9), (0.0, 0.0), (0.01, 2e9)))
+        polygon = PolygonConcreteSection(
+            ((0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)),
+            (ReinforcingBar(0.5, 0.5, 0.1),),
+        )
+        reinforced = polygon_to_fiber_section(
+            polygon, self.law, steel_law=steel_law, subdivisions=2,
+        )
+        known = reinforced.evaluate(
+            axial_strain=0.0002, curvature_x=0.0004, curvature_y=-0.0003,
+        )
+        solved = solve_section_equilibrium(
+            reinforced, target_axial_force_N=known.axial_force,
+            target_moment_x_Nm=known.moment_x, target_moment_y_Nm=known.moment_y,
+        )
+        self.assertAlmostEqual(solved.axial_strain, 0.0002, places=10)
+        self.assertAlmostEqual(solved.curvature_x, 0.0004, places=10)
+        self.assertAlmostEqual(solved.curvature_y, -0.0003, places=10)
+
     def test_singular_geometry_and_invalid_tolerances_are_rejected(self):
         singular = FiberSection((
             Fiber(0.0, 0.0, 0.01, self.law),
