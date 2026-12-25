@@ -485,6 +485,17 @@ class CorrelatedMechanicsReferenceTest(unittest.TestCase):
         self.assertTrue(all(row["normal_abs_upper_bound_Pa"] is None
                             for row in report.correlated_mechanics_states))
 
+    def test_invalid_torsion_geometry_does_not_abort_member_report(self):
+        project = cantilever()
+        record(project)
+        project.sections["S1"]["J"] = 0.0
+        report = design_member(project, "M1")
+        self.assertEqual(report.verdict, NOT_VERIFIABLE)
+        self.assertEqual(report.correlated_mechanics_states, ())
+        self.assertTrue(any("مراجع نیروهای هم‌زمان محاسبه نشد" in reason
+                            for reason in report.reasons))
+        self.assertIsNotNone(report.elastic_buckling)
+
     def test_incomplete_analysis_does_not_expose_correlated_mechanics(self):
         project = cantilever()
         record(project, section_modulus_y=2e-4, section_modulus_z=4e-4)
