@@ -281,6 +281,9 @@ class PolygonConcreteSection:
             b = vertices[(index + 1) % len(vertices)]
             if a == b:
                 raise ValueError("رأس‌های متوالی چندضلعی نمی‌توانند یکسان باشند")
+            previous = vertices[index - 1]
+            if _orientation(previous, a, b) == 0.0 and not _on_segment(previous, b, a):
+                raise ValueError("لبه‌های مجاور چندضلعی نباید روی هم برگردند")
         edge_count = len(vertices)
         for i in range(edge_count):
             a, b = vertices[i], vertices[(i + 1) % edge_count]

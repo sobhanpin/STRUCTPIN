@@ -76,6 +76,11 @@ class PolygonConcreteSectionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             PolygonConcreteSection(((0.0, 0.0), (10**1000, 0.0), (0.0, 1.0)))
 
+    def test_adjacent_polygon_edges_cannot_reverse_over_each_other(self):
+        with self.assertRaises(ValueError):
+            PolygonConcreteSection(((0.0, 0.0), (2.0, 0.0), (1.0, 0.0),
+                                     (1.0, 1.0), (0.0, 1.0)))
+
     def test_self_intersecting_and_degenerate_polygons_are_rejected(self):
         with self.assertRaises(ValueError):
             PolygonConcreteSection(((0.0, 0.0), (1.0, 1.0), (0.0, 1.0), (1.0, 0.0)))

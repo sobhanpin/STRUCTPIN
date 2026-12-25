@@ -5,8 +5,9 @@ from .fiber_section import Fiber, FiberSection, FiberState, SectionResponse, Str
 from .moment_curvature import (
     AxialEquilibriumPoint, MomentCurvatureCurve, solve_axial_equilibrium, trace_moment_curvature,
 )
+from .meshing import polygon_to_fiber_section
 
 __all__ = ["ReinforcingBar", "RectangularConcreteSection", "PolygonConcreteSection", "SectionGeometry",
            "Fiber", "FiberSection", "FiberState", "SectionResponse", "StressStrainLaw",
            "AxialEquilibriumPoint", "MomentCurvatureCurve", "solve_axial_equilibrium",
-           "trace_moment_curvature"]
+           "trace_moment_curvature", "polygon_to_fiber_section"]
