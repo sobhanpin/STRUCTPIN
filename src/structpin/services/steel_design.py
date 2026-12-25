@@ -248,6 +248,7 @@ class DesignReport:
     demand: dict                # نام تقاضا -> (مقدار، حالت، x، حد)
     rows: tuple                 # CheckRow ها
     slenderness: object = None  # ابعاد هندسی مشتق‌شده؛ حد مجاز NOT_VERIFIABLE است
+    elastic_buckling: object = None  # مرجع اویلر مکانیکی؛ هرگز ظرفیت طراحی نیست
 
 
 def design_member(project, member_id, names=None, capacity_source=None, registry=None,
@@ -310,4 +311,6 @@ def design_member(project, member_id, names=None, capacity_source=None, registry
         demand=demand,
         rows=tuple(rows),
         slenderness=slenderness(project, member_id),
+        elastic_buckling=(elastic_buckling_reference(project, member_id).as_dict()
+                          if record is not None and not conflicts else None),
     )

@@ -55,6 +55,16 @@ class ElasticBucklingReferenceTests(unittest.TestCase):
         self.assertEqual(report["status"], "MECHANICS_ONLY_NOT_DESIGN_CAPACITY")
         self.assertTrue(report["limitations"])
 
+    def test_design_report_exposes_euler_reference_but_not_design_capacity(self):
+        project = column()
+        report = design_member(project, "C1")
+        self.assertIsNotNone(report.elastic_buckling)
+        self.assertEqual(
+            report.elastic_buckling["status"], "MECHANICS_ONLY_NOT_DESIGN_CAPACITY"
+        )
+        self.assertIsNone(report.elastic_buckling["design_capacity_N"])
+        self.assertTrue(all(row.capacity is None for row in report.rows))
+
     def test_missing_steel_record_is_rejected(self):
         project = column()
         project.remove_steel_member("C1")
