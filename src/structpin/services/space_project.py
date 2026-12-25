@@ -493,12 +493,13 @@ class SpaceProject:
                     f"رکورد اتصال {connection_name!r} باید یک سند هندسهٔ نگاشت‌پذیر باشد")
                 continue
             try:
+                from structpin.codes.states import NotVerified
                 from structpin.design.steel.connection_geometry import (
                     geometry_from_dict, validate_connection_geometry,
                 )
                 geometry = geometry_from_dict(record)
                 validate_connection_geometry(geometry)
-            except (TypeError, KeyError, ValueError, OverflowError) as exc:
+            except (NotVerified, TypeError, KeyError, ValueError, OverflowError) as exc:
                 err("steel_connection_invalid_record", connection_name,
                     f"سند هندسهٔ اتصال {connection_name!r} نامعتبر یا دستکاری‌شده است: {exc}")
                 continue
