@@ -87,6 +87,12 @@ class SteelConnectionAnalysisServiceTests(unittest.TestCase):
             self.assertIn("NOT_VERIFIABLE", extracted)
             self.assertIn("H1", extracted)
 
+    def test_missing_member_section_assignment_blocks_connection_analysis(self):
+        project = self.project()
+        project.members["M1"].pop("section")
+        with self.assertRaises(SpaceProjectError):
+            analyze_steel_connection(project, "K1")
+
     def test_member_section_change_blocks_connection_analysis(self):
         project = make_project_with_connection()
         project.add_section("S2", A=0.02, Iy=2e-4, Iz=2e-4, J=3e-4)
