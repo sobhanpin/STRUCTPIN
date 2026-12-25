@@ -846,3 +846,12 @@ No closed entry was reopened or edited. The notes below extend the register.
 - **G-29 (tension formula content) — unchanged, OPEN.** No official clause or formula has been supplied.
 - **New observation — REQUIRED_DIMENSIONS (provisional input schema).** The per-connection-type list of required dimensions is a data-completeness schema, not a code provision. Owner confirmation is required; until then it is recorded as provisional.
 - **G-04 (importer allowlist) — owner-approved.** `design/steel/tension.py` is the sole approved executor. The connection-geometry module imports no steel gate, section, or material machinery, so the guard is not extended.
+
+
+## Stage 4 — concrete section geometry finite-result guards (2026-12-25)
+
+- Added finite-value validation for derived reinforcing-bar area and centroidal inertia, including overflow in diameter powers.
+- Added finite-value validation for all twelve reported concrete/steel section geometry outputs.
+- Added regressions for overflowing bar area, bar inertia, and section gross geometry.
+- Commit: `fe8d1ce5712b8a7079bf07d08b686f6b4c602213`.
+- **Verification pending:** the Git-data commit path does not itself trigger GitHub Actions; CI must run against the resulting branch head before this task is closed. This change is geometry/numerical-safety only and does not add code capacity or code compliance.
