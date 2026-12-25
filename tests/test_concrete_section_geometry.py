@@ -1,0 +1,65 @@
+import math
+import unittest
+
+from structpin.design.concrete import ReinforcingBar, RectangularConcreteSection
+
+
+class ConcreteSectionGeometryTests(unittest.TestCase):
+    def test_plain_rectangle_matches_centroid_and_inertias(self):
+        result = RectangularConcreteSection(0.3, 0.5).geometry()
+        self.assertAlmostEqual(result.concrete_area, 0.15)
+        self.assertAlmostEqual(result.concrete_centroid_x, 0.15)
+        self.assertAlmostEqual(result.concrete_centroid_y, 0.25)
+        self.assertAlmostEqual(result.concrete_ixx, 0.3 * 0.5 ** 3 / 12.0)
+        self.assertAlmostEqual(result.concrete_iyy, 0.5 * 0.3 ** 3 / 12.0)
+        self.assertEqual(result.steel_area, 0.0)
+
+    def test_symmetric_reinforcement_preserves_centroid_and_product_inertia(self):
+        bars = (
+            ReinforcingBar(0.05, 0.05, 0.016),
+            ReinforcingBar(0.25, 0.05, 0.016),
+            ReinforcingBar(0.05, 0.45, 0.016),
+            ReinforcingBar(0.25, 0.45, 0.016),
+        )
+        result = RectangularConcreteSection(0.3, 0.5, bars).geometry()
+        self.assertAlmostEqual(result.concrete_centroid_x, 0.15)
+        self.assertAlmostEqual(result.concrete_centroid_y, 0.25)
+        self.assertAlmostEqual(result.concrete_ixy, 0.0, places=12)
+        self.assertAlmostEqual(result.steel_centroid_x, 0.15)
+        self.assertAlmostEqual(result.steel_centroid_y, 0.25)
+        self.assertAlmostEqual(result.steel_ixy, 0.0, places=12)
+
+    def test_asymmetric_reinforcement_shifts_concrete_and_steel_centroids(self):
+        result = RectangularConcreteSection(
+            0.3, 0.5, (ReinforcingBar(0.05, 0.05, 0.02),)
+        ).geometry()
+        self.assertGreater(result.concrete_centroid_x, 0.15)
+        self.assertGreater(result.concrete_centroid_y, 0.25)
+        self.assertAlmostEqual(result.steel_centroid_x, 0.05)
+        self.assertAlmostEqual(result.steel_centroid_y, 0.05)
+
+    def test_outside_and_overlapping_bars_are_rejected(self):
+        with self.assertRaises(ValueError):
+            RectangularConcreteSection(0.3, 0.5, (ReinforcingBar(0.01, 0.25, 0.04),))
+        with self.assertRaises(ValueError):
+            RectangularConcreteSection(
+                0.3, 0.5,
+                (ReinforcingBar(0.1, 0.1, 0.02), ReinforcingBar(0.11, 0.1, 0.02)),
+            )
+
+    def test_invalid_dimensions_and_bar_types_are_rejected(self):
+        for width, height in ((0.0, 0.5), (0.3, -0.5), (math.inf, 0.5)):
+            with self.assertRaises(ValueError):
+                RectangularConcreteSection(width, height)
+        with self.assertRaises(TypeError):
+            RectangularConcreteSection(0.3, 0.5, (object(),))
+
+    def test_bar_contact_with_boundary_is_allowed(self):
+        result = RectangularConcreteSection(
+            0.3, 0.5, (ReinforcingBar(0.01, 0.01, 0.02),)
+        ).geometry()
+        self.assertGreater(result.concrete_area, 0.0)
+
+
+if __name__ == "__main__":
+    unittest.main()
