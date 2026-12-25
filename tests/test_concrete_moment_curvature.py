@@ -1,0 +1,60 @@
+import unittest
+
+from structpin.design.concrete.fiber_section import Fiber, FiberSection, StressStrainLaw
+from structpin.design.concrete.moment_curvature import solve_axial_equilibrium
+
+
+class MomentCurvatureEquilibriumTests(unittest.TestCase):
+    def setUp(self):
+        self.law = StressStrainLaw(((-0.01, -200e6), (0.0, 0.0), (0.01, 200e6)))
+        self.section = FiberSection((
+            Fiber(0.0, -0.5, 0.01, self.law),
+            Fiber(0.0, 0.5, 0.01, self.law),
+        ))
+
+    def test_symmetric_pure_bending_finds_zero_axial_strain(self):
+        result = solve_axial_equilibrium(
+            self.section, curvature_x=0.001, axial_strain_bounds=(-0.001, 0.001),
+        )
+        self.assertAlmostEqual(result.axial_strain, 0.0, places=10)
+        self.assertAlmostEqual(result.response.axial_force, 0.0, places=6)
+        self.assertAlmostEqual(result.response.moment_x, 100000.0, places=6)
+        self.assertEqual(result.status, "MECHANICS_ONLY_NOT_DESIGN_CAPACITY")
+
+    def test_nonzero_target_axial_force_is_satisfied(self):
+        result = solve_axial_equilibrium(
+            self.section, target_axial_force_N=20000.0,
+            axial_strain_bounds=(0.0, 0.001),
+        )
+        self.assertAlmostEqual(result.response.axial_force, 20000.0, delta=1e-6)
+        self.assertAlmostEqual(result.axial_strain, 0.00005, places=9)
+
+    def test_unbracketed_target_is_rejected(self):
+        with self.assertRaises(ValueError):
+            solve_axial_equilibrium(
+                self.section, target_axial_force_N=1e9,
+                axial_strain_bounds=(-0.001, 0.001),
+            )
+
+    def test_strain_bounds_must_be_ordered_and_finite(self):
+        for bounds in ((0.1, 0.1), (0.2, 0.1), (0.0, float("inf"))):
+            with self.subTest(bounds=bounds):
+                with self.assertRaises(ValueError):
+                    solve_axial_equilibrium(self.section, axial_strain_bounds=bounds)
+
+    def test_iteration_limit_is_validated(self):
+        with self.assertRaises(ValueError):
+            solve_axial_equilibrium(
+                self.section, axial_strain_bounds=(-0.001, 0.001), max_iterations=True,
+            )
+
+    def test_law_range_is_not_extrapolated(self):
+        with self.assertRaises(ValueError):
+            solve_axial_equilibrium(
+                self.section, curvature_x=0.02,
+                axial_strain_bounds=(-0.001, 0.001),
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
