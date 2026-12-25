@@ -535,6 +535,16 @@ class CorrelatedMechanicsReferenceTest(unittest.TestCase):
         )
         self.assertEqual(result[0]["x"], L)
 
+    def test_correlated_force_states_reject_non_sequences_even_when_empty(self):
+        project = cantilever()
+        record(project)
+        for invalid in ({}, None, "invalid"):
+            with self.subTest(value=invalid):
+                with self.assertRaises(SpaceProjectError):
+                    correlated_mechanics_reference(project, "M1", invalid)
+        self.assertEqual(correlated_mechanics_reference(project, "M1", []), ())
+        self.assertEqual(correlated_mechanics_reference(project, "M1", ()), ())
+
     def test_malformed_correlated_force_state_is_rejected_cleanly(self):
         project = cantilever()
         record(project)
