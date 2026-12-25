@@ -146,5 +146,28 @@ class SteelConnectionAnalysisServiceTests(unittest.TestCase):
             analyze_steel_connection(project, "K1", shear_x_N=float("inf"))
 
 
+    def test_service_rejects_response_for_different_requested_loads(self):
+        project = self.project()
+        from structpin.design.steel.connection_geometry import geometry_from_dict
+        from structpin.design.steel.bolt_group_mechanics import analyze_elastic_bolt_group_combined
+        geometry = geometry_from_dict(project.steel_connections["K1"])
+        forged = analyze_elastic_bolt_group_combined(geometry, shear_x_N=1000.0)
+        with patch("structpin.services.steel_connection_analysis.analyze_elastic_bolt_group_combined",
+                   return_value=forged):
+            with self.assertRaises(SpaceProjectError):
+                analyze_steel_connection(project, "K1", shear_x_N=2000.0)
+
+    def test_service_rejects_non_mechanics_response_status(self):
+        project = self.project()
+        from structpin.design.steel.connection_geometry import geometry_from_dict
+        from structpin.design.steel.bolt_group_mechanics import analyze_elastic_bolt_group_combined
+        geometry = geometry_from_dict(project.steel_connections["K1"])
+        valid = analyze_elastic_bolt_group_combined(geometry)
+        forged = replace(valid, status="PASS")
+        with patch("structpin.services.steel_connection_analysis.analyze_elastic_bolt_group_combined",
+                   return_value=forged):
+            with self.assertRaises(SpaceProjectError):
+                analyze_steel_connection(project, "K1")
+
 if __name__ == "__main__":
     unittest.main()
