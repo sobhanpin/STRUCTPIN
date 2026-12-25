@@ -34,10 +34,11 @@ LIMIT_STATES = (
     ("flexure_xz", "خمش: حالت حدی لنگر (صفحهٔ xz)", "moment_xz", MOMENT),
     ("shear_xy", "برش: صفحهٔ xy (Vy)", "shear_xy", FORCE),
     ("shear_xz", "برش: صفحهٔ xz (Vz)", "shear_xz", FORCE),
+    ("torsion", "پیچش: گشتاور پیچشی حول محور عضو", "torsion", MOMENT),
     ("interaction", "اندرکنش نیرو و لنگر", "interaction", "—"),
 )
 DEMAND_UNITS = {"tension": FORCE, "compression": FORCE, "shear_xy": FORCE, "shear_xz": FORCE,
-                "moment_xy": MOMENT, "moment_xz": MOMENT, "interaction": "—"}
+                "moment_xy": MOMENT, "moment_xz": MOMENT, "torsion": MOMENT, "interaction": "—"}
 
 
 @dataclass(frozen=True)
@@ -108,6 +109,11 @@ def _demand_values(env):
         e = v.get(key)
         out[name] = (e["value"] if e else None, e["case"] if e else None, e["x"] if e else None,
                      e["side"] if e else None)
+    torsion = v.get("T_max_abs")
+    out["torsion"] = (abs(torsion["value"]) if torsion else None,
+                      torsion["case"] if torsion else None,
+                      torsion["x"] if torsion else None,
+                      torsion["side"] if torsion else None)
     out["interaction"] = (None, None, None, None)
     return out
 
