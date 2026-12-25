@@ -102,7 +102,11 @@
   - AISC 341-22 PDF: https://www.aisc.org/globalassets/aisc/publications/standards/a341-22w.pdf
   - AISC 358-22 و 303-22: از صفحهٔ Current Standards
   - AISC 2027 draft announcement: https://www.aisc.org/news/drafts-of-aisc-360-and-aisc-341-now-available-for-public-review/
-- محدودیت شواهد: نسخهٔ 341-22 و 303-22 به‌صورت PDF رسمی قابل مشاهده‌اند و صفحهٔ رسمی AISC نسخه‌های جاری را فهرست می‌کند؛ اما برای 360-22 و RCSC 2025 هنوز باینری رسمی هر نسخه، هش SHA-256، فهرست errata و cross-reference دقیق هر بند در workspace ثبت نشده است. بنابراین این نسخه‌ها **منبع رسمی/نامزد قوی‌اند، اما در رجیستری STRUCTPIN هنوز Verified نیستند**.
+- **اصلاحیه‌های AISC 360-22:** صفحهٔ رسمی Revisions and Errata، برای ANSI/AISC 360-22 دو مدخل اصلاحیه با تاریخ صدور January 2025 و September 2026 فهرست می‌کند. فایل January 23, 2025 در workspace/رجیستری هنوز با SHA-256 ثبت نشده و محتوای فایل September 2026 نیز هنوز دریافت و تطبیق نشده است؛ وجود مدخل در صفحهٔ فهرست به معنی اعمال‌شدن اصلاحیه در نرم‌افزار نیست.
+- منابع رسمی تکمیلی:
+  - AISC Revisions and Errata: https://www.aisc.org/aisc/publications/revisions-and-errata/
+  - AISC 360-22 errata (January 23, 2025): https://www.aisc.org/globalassets/aisc/publications/revisions-and-errata/errata_360-22_1st-printing_01.23.2025.pdf
+- محدودیت شواهد: صفحهٔ Current Standards نسخهٔ جاری 360-22 را معرفی می‌کند، اما باینری کامل رسمی 360-22 با SHA-256، فایل‌های کامل اصلاحیه‌های January 2025 و September 2026، cross-reference بندها و تأیید انسانی هنوز در workspace ثبت نشده‌اند. RCSC 2025 نیز همین نقص باینری/هش/تطبیق را دارد. بنابراین AISC 360-22 و RCSC 2025 **نامزدهای رسمی‌اند، اما در رجیستری STRUCTPIN هنوز Verified نیستند**.
 - نتیجهٔ مهندسی: 360-22 مبنای اصلی طراحی عمومی فولاد، 341-22 مبنای لرزه‌ای و 358-22 مبنای اتصالات پیش‌تأییدشدهٔ قاب خمشی در مسیر بین‌المللی هستند؛ RCSC 2025 فقط در صورت سازگاری با ارجاع پروژه فعال شود. هیچ فرمولی تا ثبت باینری، هش، errata و تأیید انسانی فعال نشود.
 
 ### مبحث ششم — ویرایش چهارم (۱۳۹۸)
