@@ -336,3 +336,50 @@ def design_member(project, member_id, names=None, capacity_source=None, registry
         elastic_buckling=(elastic_buckling_reference(project, member_id).as_dict()
                           if record is not None and not conflicts else None),
     )
+
+
+def steel_member_report_text(report, issues_text=""):
+    """Markdown report for a steel member; NOT_VERIFIABLE remains explicit."""
+    lines = [
+        f"# گزارش طراحی/مکانیک عضو فولادی: {report.member}",
+        "",
+        f"- کامل بودن داده‌ها: {report.complete}",
+        f"- حکم کلی: **{report.verdict}**",
+        "- ظرفیت‌های فاقد منبع رسمی Verified، NOT_VERIFIABLE باقی می‌مانند.",
+        "",
+        "## کنترل‌های عضو",
+        "",
+        "| کنترل | تقاضا | واحد تقاضا | حالت بار | ظرفیت | وضعیت | دلیل |",
+        "|---|---:|---|---|---:|---|---|",
+    ]
+    for row in report.rows:
+        demand = "—" if row.demand is None else f"{row.demand:.9g}"
+        capacity = "NOT_VERIFIABLE" if row.capacity is None else f"{row.capacity:.9g} {row.capacity_unit}"
+        case = "—" if row.demand_case is None else str(row.demand_case)
+        lines.append(
+            f"| {row.title} | {demand} | {row.demand_unit} | {case} | "
+            f"{capacity} | {row.status} | {row.reason} |"
+        )
+    lines.extend(["", "## نسبت لاغری"])
+    for axis, value in (report.slenderness or {}).items():
+        lines.append(
+            f"- محور {axis}: L_eff/r = {value['slenderness']:.9g}; "
+            f"r = {value['radius_of_gyration_m']:.9g} m؛ حد مجاز NOT_VERIFIABLE"
+        )
+    buckling = report.elastic_buckling or {}
+    if buckling:
+        lines.extend(["", "## کمانش الاستیک ایده‌آل اویلر"])
+        for axis in buckling.get("axes", ()):
+            lines.append(
+                f"- محور {axis['axis']}: Pcr = {axis['ideal_critical_load_N']:.9g} N؛ "
+                "مرجع مکانیکی است، نه ظرفیت طراحی."
+            )
+    lines.extend(["", "## دلایل و موانع"])
+    lines.extend(f"- {reason}" for reason in report.reasons)
+    lines.extend(f"- {issue.message}" for issue in report.record_issues)
+    if issues_text:
+        lines.extend(["", "## وضعیت داده‌های پروژه", issues_text])
+    lines.extend(["", "## محدودیت"])
+    lines.append("این گزارش جایگزین کنترل آیین‌نامه‌ای کامل و Verified نیست و حکم ایمنی صادر نمی‌کند.")
+    lines.append("")
+    return "\n".join(lines)

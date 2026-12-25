@@ -601,6 +601,7 @@ class SteelPanel(QWidget):
 
     saveRecord = Signal(str, object)
     removeRecord = Signal(str)
+    exportReport = Signal(object)
     memberChanged = Signal(str)
 
     def __init__(self, parent=None):
@@ -652,12 +653,20 @@ class SteelPanel(QWidget):
         self.reasons = QLabel("")
         self.reasons.setWordWrap(True)
         layout.addWidget(self.reasons)
+        self.export_report_button = QPushButton("ذخیرهٔ گزارش عضو فولادی (PDF / Markdown)")
+        self.export_report_button.setEnabled(False)
+        self.export_report_button.clicked.connect(self._on_export_report)
+        layout.addWidget(self.export_report_button)
+        self._last_report = None
+        self._last_issues_text = ""
         layout.addStretch(1)
 
     def current_member(self):
         return self.member.currentData()
 
     def load(self, project, member_id, member_length=None):
+        self._last_report = None
+        self.export_report_button.setEnabled(False)
         self.member.blockSignals(True)
         self.member.clear()
         for mid in project.members:
@@ -707,7 +716,14 @@ class SteelPanel(QWidget):
         if mid is not None:
             self.removeRecord.emit(mid)
 
+    def _on_export_report(self):
+        if self._last_report is not None:
+            self.exportReport.emit((self._last_report, self._last_issues_text))
+
     def show_report(self, report, issues_text):
+        self._last_report = report
+        self._last_issues_text = issues_text
+        self.export_report_button.setEnabled(True)
         self.record_status.setText(issues_text)
         self.verdict.setText(
             f"حکم کلی: {report.verdict}"

@@ -5,7 +5,7 @@ import unittest
 
 from structpin.services.space_project import SpaceProject, SpaceProjectError
 from structpin.services.steel_design import (
-    FAIL, LIMIT_STATES, NOT_VERIFIABLE, PASS, _finite_positive_calculation, design_member, evaluate_check, elastic_buckling_reference,
+    FAIL, LIMIT_STATES, NOT_VERIFIABLE, PASS, _finite_positive_calculation, design_member, evaluate_check, steel_member_report_text, elastic_buckling_reference,
 )
 
 L = 3.0
@@ -217,6 +217,19 @@ class MechanicsNumericGuardTest(unittest.TestCase):
             with self.subTest(value=type(bad).__name__):
                 with self.assertRaises(SpaceProjectError):
                     _finite_positive_calculation(bad, "test")
+
+
+class SteelMemberMarkdownReportTest(unittest.TestCase):
+
+    def test_report_preserves_not_verifiable_status_and_euler_limitation(self):
+        project = cantilever()
+        record(project)
+        report = design_member(project, "M1")
+        text = steel_member_report_text(report, "project input status")
+        self.assertIn("# گزارش طراحی/مکانیک عضو فولادی", text)
+        self.assertIn("NOT_VERIFIABLE", text)
+        self.assertIn("مرجع مکانیکی است، نه ظرفیت طراحی", text)
+        self.assertIn("project input status", text)
 
 
 class CapacityAndVerdictTest(unittest.TestCase):

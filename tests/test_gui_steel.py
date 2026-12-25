@@ -98,6 +98,15 @@ class SteelGuiTest(unittest.TestCase):
             self.assertTrue(warn.called)
         self.assertNotIn("M1", self.w.project.steel_members)
 
+    def test_member_report_export_button_emits_current_report(self):
+        self._save_record()
+        payloads = []
+        self.w.steel_panel.exportReport.connect(payloads.append)
+        self.assertTrue(self.w.steel_panel.export_report_button.isEnabled())
+        self.w.steel_panel.export_report_button.click()
+        self.assertEqual(len(payloads), 1)
+        self.assertEqual(payloads[0][0].member, "M1")
+
     def test_removing_the_record_from_the_tab_clears_it(self):
         self._save_record()
         self.w.steel_panel.removeRecord.emit("M1")

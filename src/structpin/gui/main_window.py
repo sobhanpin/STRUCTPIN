@@ -29,9 +29,10 @@ from structpin.services.concrete_section_analysis import analyze_concrete_sectio
 from structpin.services.steel_connection_analysis import (
     analyze_steel_connection, steel_connection_report_text,
 )
+from structpin.services.steel_design import design_member, steel_member_report_text
+from structpin.reporting.steel_member_pdf import render_steel_member_pdf
 from structpin.reporting.steel_connection_pdf import render_steel_connection_pdf
 from structpin.services.member_envelope import member_envelope
-from structpin.services.steel_design import design_member
 from structpin.services.space_project import (
     AnalysisRefused, SpaceProject, SpaceProjectError, load_space_project, report_text, save_space_project,
 )
@@ -412,6 +413,30 @@ class MainWindow(QMainWindow):
 
     def _remove_steel(self, mid):
         self._act(lambda: self.project.remove_steel_member(mid))
+
+    def _export_steel_member_report(self, payload):
+        report, issues_text = payload
+        default_name = f"{report.member}-steel-member.pdf"
+        path, selected_filter = QFileDialog.getSaveFileName(
+            self, "ذخیرهٔ گزارش عضو فولادی", default_name, REPORT_FILTER,
+        )
+        if not path:
+            return
+        try:
+            if selected_filter.startswith("گزارش PDF") or path.lower().endswith(".pdf"):
+                if not path.lower().endswith(".pdf"):
+                    path += ".pdf"
+                render_steel_member_pdf(report, path, issues_text)
+            else:
+                if not path.lower().endswith(".md"):
+                    path += ".md"
+                content = steel_member_report_text(report, issues_text)
+                with open(path, "w", encoding="utf-8") as handle:
+                    handle.write(content)
+        except (OSError, TypeError, ValueError, RuntimeError) as exc:
+            QMessageBox.critical(self, "خطای ذخیرهٔ گزارش عضو فولادی", str(exc))
+            return
+        self.statusBar().showMessage(f"گزارش عضو فولادی ذخیره شد: {path}")
 
     def _save_concrete_section(self, name, data):
         saved = self._act(lambda: self.project.add_concrete_section(
