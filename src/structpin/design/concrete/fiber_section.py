@@ -127,7 +127,8 @@ class FiberSection:
         axial_force = 0.0
         moment_x = 0.0
         moment_y = 0.0
-        tangent = [[0.0, 0.0, 0.0] for _ in range(3)]
+        dof_basis = (1.0, 0.0, 0.0)
+        tangent = [[0.0 for _ in dof_basis] for _ in dof_basis]
         states = []
         for fiber in self.fibers:
             dx = fiber.x - reference_x
