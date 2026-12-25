@@ -118,3 +118,80 @@ def analyze_concrete_section(
         mesh_convergence=convergence,
         limit_states=tuple(ConcreteLimitStateStatus(*item) for item in CONCRETE_LIMIT_STATES),
     )
+
+
+def concrete_section_report_text(report):
+    """Render a standalone Markdown report for a completed concrete-section analysis."""
+    if not isinstance(report, ConcreteSectionAnalysisReport):
+        raise TypeError("report باید ConcreteSectionAnalysisReport باشد")
+    geometry = report.geometry
+    solution = report.solution
+    mesh = report.mesh_convergence
+    lines = [
+        f"# گزارش تحلیل مکانیکی مقطع بتن — {report.section_name}",
+        "",
+        f"- وضعیت تحلیل: **{report.status}**",
+        f"- وضعیت ظرفیت طراحی: **{report.capacity_status}**",
+        "- این گزارش ظرفیت طراحی یا حکم PASS/FAIL آیین‌نامه‌ای ارائه نمی‌کند.",
+        "",
+        "## خواص هندسی",
+        "",
+        "| کمیت | مقدار | واحد |",
+        "|---|---:|---|",
+        f"| مساحت بتن | {geometry.concrete_area:.9g} | m² |",
+        f"| مرکز سطح بتن x | {geometry.concrete_centroid_x:.9g} | m |",
+        f"| مرکز سطح بتن y | {geometry.concrete_centroid_y:.9g} | m |",
+        f"| Ixx بتن | {geometry.concrete_ixx:.9g} | m⁴ |",
+        f"| Iyy بتن | {geometry.concrete_iyy:.9g} | m⁴ |",
+        f"| Ixy بتن | {geometry.concrete_ixy:.9g} | m⁴ |",
+        f"| مساحت فولاد | {geometry.steel_area:.9g} | m² |",
+        f"| مرکز سطح فولاد x | {geometry.steel_centroid_x:.9g} | m |",
+        f"| مرکز سطح فولاد y | {geometry.steel_centroid_y:.9g} | m |",
+        f"| Ixx فولاد | {geometry.steel_ixx:.9g} | m⁴ |",
+        f"| Iyy فولاد | {geometry.steel_iyy:.9g} | m⁴ |",
+        f"| Ixy فولاد | {geometry.steel_ixy:.9g} | m⁴ |",
+        "",
+        "## تعادل و پاسخ مکانیکی",
+        "",
+        f"- نیروی هدف N: {solution.response.axial_force + solution.residual_axial_N:.9g} N",
+        f"- لنگر هدف Mx: {solution.response.moment_x + solution.residual_moment_x_Nm:.9g} N·m",
+        f"- لنگر هدف My: {solution.response.moment_y + solution.residual_moment_y_Nm:.9g} N·m",
+        f"- کرنش محوری: {solution.axial_strain:.9g}",
+        f"- انحنای x: {solution.curvature_x:.9g} 1/m",
+        f"- انحنای y: {solution.curvature_y:.9g} 1/m",
+        f"- تکرار حل‌گر: {solution.iterations}",
+        f"- باقیماندهٔ نیرو: {solution.residual_axial_N:.9g} N",
+        f"- باقیماندهٔ لنگر x: {solution.residual_moment_x_Nm:.9g} N·m",
+        f"- باقیماندهٔ لنگر y: {solution.residual_moment_y_Nm:.9g} N·m",
+        "",
+        "### محور خنثی",
+        "",
+    ]
+    if report.neutral_axis is None:
+        lines.append("محور خنثی یکتا نیست؛ انحنای مقطع صفر است.")
+    else:
+        axis = report.neutral_axis
+        lines.extend((
+            f"- نقطه: ({axis.point_x:.9g}, {axis.point_y:.9g}) m",
+            f"- بردار نرمال: ({axis.normal_x:.9g}, {axis.normal_y:.9g})",
+            f"- زاویه: {axis.direction_angle_rad:.9g} rad",
+            f"- فاصلهٔ علامت‌دار: {axis.signed_distance_from_reference:.9g} m",
+        ))
+    lines.extend((
+        "",
+        "## حساسیت مش",
+        "",
+        f"- سطوح ریزسازی: {mesh.subdivisions}",
+        f"- تلورانس نسبی اعلام‌شده: {mesh.relative_tolerance:.9g}",
+        f"- نتیجهٔ حساسیت عددی: {'در تلورانس' if mesh.converged else 'خارج از تلورانس'}",
+        "",
+        "| سطح | خطای نسبی نسبت به مش قبلی |",
+        "|---:|---:|",
+    ))
+    for level, error in zip(mesh.subdivisions, mesh.relative_errors):
+        lines.append(f"| {level} | {'—' if error is None else format(error, '.9g')} |")
+    lines.extend(("", "## وضعیت کنترل‌های طراحی", ""))
+    lines.extend(f"- {item.title}: {item.status} — {item.reason}" for item in report.limit_states)
+    lines.extend(("", "## محدودیت‌ها", ""))
+    lines.extend(f"- {reason}" for reason in report.reasons)
+    return "\n".join(lines) + "\n"

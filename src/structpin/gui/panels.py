@@ -743,6 +743,7 @@ class ConcretePanel(QWidget):
     saveSection = Signal(str, object)
     removeSection = Signal(str)
     analyzeSection = Signal(str, object)
+    exportReport = Signal(object)
     sectionChanged = Signal(str)
 
     def __init__(self, parent=None):
@@ -817,6 +818,11 @@ class ConcretePanel(QWidget):
         self.report = QLabel("گزارش مکانیکی مقطع هنوز محاسبه نشده است.")
         self.report.setWordWrap(True)
         layout.addWidget(self.report)
+        self.export_report_button = QPushButton("ذخیرهٔ گزارش مقطع (Markdown)")
+        self.export_report_button.setEnabled(False)
+        self.export_report_button.clicked.connect(self._on_export_report)
+        layout.addWidget(self.export_report_button)
+        self._last_report = None
         self._loading = False
         self.form_dirty = False
         for editor in (self.name, self.vertices, self.bars, self.concrete_law, self.steel_law):
@@ -847,10 +853,14 @@ class ConcretePanel(QWidget):
     def _mark_form_dirty(self):
         if not self._loading:
             self.form_dirty = True
+            self._last_report = None
+            self.export_report_button.setEnabled(False)
             self.report.setText("ورودی‌های مقطع تغییر کرده‌اند؛ ابتدا ذخیره/به‌روزرسانی و سپس تحلیل را اجرا کنید.")
 
     def load(self, project, section_name=None):
         self._loading = True
+        self._last_report = None
+        self.export_report_button.setEnabled(False)
         selected = section_name or self.current_section()
         self.section.blockSignals(True)
         self.section.clear()
@@ -936,7 +946,13 @@ class ConcretePanel(QWidget):
             "subdivisions": self.subdivisions.value(),
         })
 
+    def _on_export_report(self):
+        if self._last_report is not None:
+            self.exportReport.emit(self._last_report)
+
     def show_report(self, report):
+        self._last_report = report
+        self.export_report_button.setEnabled(True)
         solution = report.solution
         response = solution.response
         lines = [

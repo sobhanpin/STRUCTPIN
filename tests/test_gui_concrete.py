@@ -58,12 +58,14 @@ class ConcreteGuiTest(unittest.TestCase):
         })
         self.assertIn("MECHANICS_ONLY_NOT_DESIGN_CAPACITY", self.panel.report.text())
         self.assertIn("NOT_VERIFIABLE", self.panel.report.text())
+        self.assertTrue(self.panel.export_report_button.isEnabled())
 
     def test_unsaved_section_edits_block_analysis(self):
         self.panel.name.setText("Unsaved")
         self.assertTrue(self.panel.form_dirty)
         self.panel._on_analyze()
         self.assertIn("ذخیره نشده", self.panel.report.text())
+        self.assertFalse(self.panel.export_report_button.isEnabled())
 
     def test_panel_removes_section_from_project(self):
         self.window._save_concrete_section("C1", {

@@ -23,7 +23,9 @@ from structpin.gui.panels import (
 from structpin.gui.viewport import MODE_ADD_MEMBER, MODE_ADD_NODE, MODE_SELECT, Viewport
 from structpin.services.edit_history import EditHistory
 from structpin.services.member_diagrams import governing, plane_series
-from structpin.services.concrete_section_analysis import analyze_concrete_section
+from structpin.services.concrete_section_analysis import (
+    analyze_concrete_section, concrete_section_report_text,
+)
 from structpin.services.member_envelope import member_envelope
 from structpin.services.steel_design import design_member
 from structpin.services.space_project import (
@@ -216,6 +218,7 @@ class MainWindow(QMainWindow):
         cp.saveSection.connect(self._save_concrete_section)
         cp.removeSection.connect(self._remove_concrete_section)
         cp.analyzeSection.connect(self._analyze_concrete_section)
+        cp.exportReport.connect(self._export_concrete_section_report)
         cp.sectionChanged.connect(lambda _name: self._refresh_concrete_panel())
 
     # ---------- کمک‌ها ----------
@@ -421,6 +424,22 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(
             f"تحلیل مکانیکی مقطع {name} انجام شد؛ ظرفیت آیین‌نامه‌ای NOT_VERIFIABLE است."
         )
+
+    def _export_concrete_section_report(self, report):
+        default_name = f"{report.section_name}-concrete-section.md"
+        path, _ = QFileDialog.getSaveFileName(
+            self, "ذخیرهٔ گزارش مقطع بتن", default_name, REPORT_FILTER,
+        )
+        if not path:
+            return
+        try:
+            content = concrete_section_report_text(report)
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(content)
+        except (OSError, TypeError, ValueError) as exc:
+            QMessageBox.critical(self, "خطای ذخیرهٔ گزارش مقطع", str(exc))
+            return
+        self.statusBar().showMessage(f"گزارش مکانیکی مقطع ذخیره شد: {path}")
 
     def _refresh_concrete_panel(self):
         if hasattr(self, "concrete_panel"):

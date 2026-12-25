@@ -1,6 +1,8 @@
 import unittest
 
-from structpin.services.concrete_section_analysis import analyze_concrete_section
+from structpin.services.concrete_section_analysis import (
+    analyze_concrete_section, concrete_section_report_text,
+)
 from structpin.services.space_project import SpaceProject, SpaceProjectError
 
 
@@ -42,6 +44,14 @@ class ConcreteSectionAnalysisServiceTests(unittest.TestCase):
         self.assertEqual(report.mesh_convergence.status, "MECHANICS_ONLY_NOT_DESIGN_CAPACITY")
         self.assertGreaterEqual(len(report.solution.response.fiber_states), 3)
         self.assertEqual(report.capacity_status, "NOT_VERIFIABLE")
+
+    def test_markdown_report_contains_mechanics_mesh_and_governance_limits(self):
+        report = analyze_concrete_section(self.project(reinforced=True), "C1")
+        text = concrete_section_report_text(report)
+        self.assertIn("# گزارش تحلیل مکانیکی مقطع بتن", text)
+        self.assertIn("حساسیت مش", text)
+        self.assertIn("NOT_VERIFIABLE", text)
+        self.assertIn("هیچ PASS/FAIL", text)
 
     def test_unknown_section_and_bad_load_are_rejected(self):
         project = self.project()
