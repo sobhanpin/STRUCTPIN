@@ -25,12 +25,15 @@ from structpin.gui.viewport import MODE_ADD_MEMBER, MODE_ADD_NODE, MODE_SELECT, 
 from structpin.services.edit_history import EditHistory
 from structpin.services.member_diagrams import governing, plane_series
 from structpin.design.steel.connection_geometry import build_connection_geometry, make_hole, make_source
-from structpin.services.concrete_section_analysis import analyze_concrete_section
+from structpin.services.concrete_section_analysis import (
+    analyze_concrete_section, concrete_section_report_text,
+)
 from structpin.services.steel_connection_analysis import (
     analyze_steel_connection, steel_connection_report_text,
 )
 from structpin.services.steel_design import design_member, steel_member_report_text
 from structpin.units import REGISTRY
+from structpin.reporting.concrete_section_pdf import render_concrete_section_pdf
 from structpin.reporting.steel_member_pdf import render_steel_member_pdf
 from structpin.reporting.steel_connection_pdf import render_steel_connection_pdf
 from structpin.services.member_envelope import member_envelope
@@ -227,6 +230,7 @@ class MainWindow(QMainWindow):
         cp.saveSection.connect(self._save_concrete_section)
         cp.removeSection.connect(self._remove_concrete_section)
         cp.analyzeSection.connect(self._analyze_concrete_section)
+        cp.exportReport.connect(self._export_concrete_section_report)
         cp.sectionChanged.connect(lambda _name: self._refresh_concrete_panel())
         kp = self.steel_connection_panel
         kp.saveConnection.connect(self._save_steel_connection)
@@ -439,6 +443,28 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "خطای ذخیرهٔ گزارش عضو فولادی", str(exc))
             return
         self.statusBar().showMessage(f"گزارش عضو فولادی ذخیره شد: {path}")
+
+    def _export_concrete_section_report(self, report):
+        default_name = f"{report.section_name}-concrete-section.pdf"
+        path, selected_filter = QFileDialog.getSaveFileName(
+            self, "ذخیرهٔ گزارش مقطع بتن", default_name, REPORT_FILTER,
+        )
+        if not path:
+            return
+        try:
+            if selected_filter.startswith("گزارش PDF") or path.lower().endswith(".pdf"):
+                if not path.lower().endswith(".pdf"):
+                    path += ".pdf"
+                render_concrete_section_pdf(report, path)
+            else:
+                if not path.lower().endswith(".md"):
+                    path += ".md"
+                with open(path, "w", encoding="utf-8") as handle:
+                    handle.write(concrete_section_report_text(report))
+        except (OSError, TypeError, ValueError, RuntimeError) as exc:
+            QMessageBox.critical(self, "خطای ذخیرهٔ گزارش مقطع بتن", str(exc))
+            return
+        self.statusBar().showMessage(f"گزارش مکانیکی مقطع بتن ذخیره شد: {path}")
 
     def _save_concrete_section(self, name, data):
         vertices = tuple(

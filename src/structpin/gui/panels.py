@@ -767,6 +767,7 @@ class ConcretePanel(QWidget):
     saveSection = Signal(str, object)
     removeSection = Signal(str)
     analyzeSection = Signal(str, object)
+    exportReport = Signal(object)
     sectionChanged = Signal(str)
 
     def __init__(self, parent=None):
@@ -848,10 +849,22 @@ class ConcretePanel(QWidget):
         self.report = QLabel("گزارش مکانیکی مقطع هنوز محاسبه نشده است.")
         self.report.setWordWrap(True)
         layout.addWidget(self.report)
+        self.export_report_button = QPushButton("ذخیرهٔ گزارش مقطع بتن (PDF / Markdown)")
+        self.export_report_button.setEnabled(False)
+        self.export_report_button.clicked.connect(self._on_export_report)
+        layout.addWidget(self.export_report_button)
+        self._last_report = None
         self._loading = False
         self.form_dirty = False
         for editor in (self.name, self.vertices, self.bars, self.concrete_law, self.steel_law):
             editor.textChanged.connect(self._mark_form_dirty)
+        for control in (self.axial, self.moment_x, self.moment_y, self.subdivisions,
+                        self.moment_curvatures, self.moment_curvature_axis):
+            if isinstance(control, QComboBox):
+                control.currentIndexChanged.connect(self._invalidate_report)
+            else:
+                signal = control.textChanged if isinstance(control, QLineEdit) else control.valueChanged
+                signal.connect(self._invalidate_report)
         layout.addStretch(1)
 
     @staticmethod
@@ -875,13 +888,24 @@ class ConcretePanel(QWidget):
     def current_section(self):
         return self.section.currentData()
 
+    def _invalidate_report(self, *_args):
+        if self._loading:
+            return
+        self._last_report = None
+        self.export_report_button.setEnabled(False)
+        if not self.form_dirty:
+            self.report.setText("تنظیمات تحلیل تغییر کرده‌اند؛ برای گزارش تازه دوباره تحلیل را اجرا کنید.")
+
     def _mark_form_dirty(self):
         if not self._loading:
             self.form_dirty = True
+            self._invalidate_report()
             self.report.setText("ورودی‌های مقطع تغییر کرده‌اند؛ ابتدا ذخیره/به‌روزرسانی و سپس تحلیل را اجرا کنید.")
 
     def load(self, project, section_name=None):
         self._loading = True
+        self._last_report = None
+        self.export_report_button.setEnabled(False)
         selected = section_name or self.current_section()
         self.section.blockSignals(True)
         self.section.clear()
@@ -984,9 +1008,17 @@ class ConcretePanel(QWidget):
                 return
             options["moment_curvatures"] = curvatures
             options["moment_curvature_axis"] = self.moment_curvature_axis.currentData()
+        self._last_report = None
+        self.export_report_button.setEnabled(False)
         self.analyzeSection.emit(name, options)
 
+    def _on_export_report(self):
+        if self._last_report is not None:
+            self.exportReport.emit(self._last_report)
+
     def show_report(self, report):
+        self._last_report = report
+        self.export_report_button.setEnabled(True)
         solution = report.solution
         response = solution.response
         envelope = getattr(report, "fiber_envelope", None)
