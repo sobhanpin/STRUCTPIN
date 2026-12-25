@@ -66,7 +66,7 @@ class ConcreteSectionGeometryTests(unittest.TestCase):
         self.assertAlmostEqual(result.steel_iyy, bar_inertia)
 
     def test_overflowing_bar_area_and_inertia_are_rejected(self):
-        bar = ReinforcingBar(0.0, 0.0, 1e100)
+        bar = ReinforcingBar(0.0, 0.0, 1e200)
         with self.assertRaises(ValueError):
             _ = bar.area
         with self.assertRaises(ValueError):
