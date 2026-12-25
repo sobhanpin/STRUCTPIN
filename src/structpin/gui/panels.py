@@ -835,8 +835,11 @@ class ConcretePanel(QWidget):
         self.moment_curvature_axis = QComboBox()
         self.moment_curvature_axis.addItem("x", "x")
         self.moment_curvature_axis.addItem("y", "y")
+        self.moment_curvature_axis.addItem("دومحوره", "biaxial")
+        self.moment_curvature_angle = _spin(0.0, 6, -6.283185307, 6.283185307)
         load_form.addRow("انحناهای منحنی لنگر–انحنا (1/m)", self.moment_curvatures)
         load_form.addRow("محور منحنی", self.moment_curvature_axis)
+        load_form.addRow("زاویهٔ انحنای دومحوره (rad)", self.moment_curvature_angle)
         load_form.addRow("N هدف (N)", self.axial)
         load_form.addRow("Mx هدف (N·m)", self.moment_x)
         load_form.addRow("My هدف (N·m)", self.moment_y)
@@ -859,7 +862,7 @@ class ConcretePanel(QWidget):
         for editor in (self.name, self.vertices, self.bars, self.concrete_law, self.steel_law):
             editor.textChanged.connect(self._mark_form_dirty)
         for control in (self.axial, self.moment_x, self.moment_y, self.subdivisions,
-                        self.moment_curvatures, self.moment_curvature_axis):
+                        self.moment_curvatures, self.moment_curvature_axis, self.moment_curvature_angle):
             if isinstance(control, QComboBox):
                 control.currentIndexChanged.connect(self._invalidate_report)
             else:
@@ -1008,6 +1011,8 @@ class ConcretePanel(QWidget):
                 return
             options["moment_curvatures"] = curvatures
             options["moment_curvature_axis"] = self.moment_curvature_axis.currentData()
+            if options["moment_curvature_axis"] == "biaxial":
+                options["moment_curvature_angle_rad"] = self.moment_curvature_angle.value()
         self._last_report = None
         self.export_report_button.setEnabled(False)
         self.analyzeSection.emit(name, options)
@@ -1058,7 +1063,9 @@ class ConcretePanel(QWidget):
         )
         if report.moment_curvature is not None:
             curve = report.moment_curvature
-            lines.append(f"منحنی لنگر–انحنا ({curve.axis}): {len(curve.points)} نقطه؛ مکانیکی، نه ظرفیت نهایی.")
+            label = (f"دومحوره با زاویه {curve.angle_rad:.6g} rad"
+                     if hasattr(curve, "angle_rad") else f"محور {curve.axis}")
+            lines.append(f"منحنی لنگر–انحنا ({label}): {len(curve.points)} نقطه؛ مکانیکی، نه ظرفیت نهایی.")
         elif report.moment_curvature_error:
             lines.append(f"منحنی لنگر–انحنا محاسبه نشد: {report.moment_curvature_error}")
         lines.extend(f"{item.title}: {item.status}" for item in report.limit_states)

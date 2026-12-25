@@ -68,6 +68,23 @@ class ConcreteSectionAnalysisServiceTests(unittest.TestCase):
         self.assertIn("منحنی لنگر–انحنا", output)
         self.assertIn("Mx (kN·m)", output)
 
+    def test_service_can_trace_biaxial_moment_curvature(self):
+        report = analyze_concrete_section(
+            self.project(reinforced=True),
+            "C1",
+            moment_curvatures=(0.0, 0.0005, -0.0005),
+            moment_curvature_axis="biaxial",
+            moment_curvature_angle_rad=0.7853981633974483,
+            subdivisions=2,
+        )
+        self.assertIsNotNone(report.moment_curvature)
+        self.assertAlmostEqual(report.moment_curvature.angle_rad, 0.7853981633974483)
+        self.assertAlmostEqual(
+            report.moment_curvature.points[1].curvature_x,
+            report.moment_curvature.points[1].curvature_y,
+        )
+        self.assertIn("دومحوره", concrete_section_report_text(report))
+
     def test_invalid_moment_curvature_series_does_not_discard_base_equilibrium(self):
         report = analyze_concrete_section(
             self.project(),

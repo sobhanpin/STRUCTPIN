@@ -125,6 +125,11 @@ class ConcreteGuiTest(unittest.TestCase):
         self.panel._on_analyze()
         self.assertEqual(captured[0]["moment_curvatures"], (0.0, 0.0005, -0.0005))
         self.assertEqual(captured[0]["moment_curvature_axis"], "y")
+        self.panel.moment_curvature_axis.setCurrentText("biaxial")
+        self.panel.moment_curvature_angle.setValue(0.785398)
+        self.panel._on_analyze()
+        self.assertEqual(captured[-1]["moment_curvature_axis"], "biaxial")
+        self.assertAlmostEqual(captured[-1]["moment_curvature_angle_rad"], 0.785398)
 
     def test_unsaved_section_edits_block_analysis(self):
         self.panel.name.setText("Unsaved")

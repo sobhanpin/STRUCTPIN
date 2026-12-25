@@ -12,6 +12,7 @@ from structpin.design.concrete import (
     neutral_axis_from_strain_plane,
     polygon_to_fiber_section,
     solve_section_equilibrium,
+    trace_biaxial_moment_curvature,
     trace_moment_curvature,
 )
 from structpin.services.space_project import SpaceProjectError
@@ -112,6 +113,7 @@ def analyze_concrete_section(
     max_iterations=50,
     moment_curvatures=None,
     moment_curvature_axis="x",
+    moment_curvature_angle_rad=0.0,
 ):
     """Run polygon mesh, load-controlled equilibrium and mesh-sensitivity checks."""
     try:
@@ -169,15 +171,26 @@ def analyze_concrete_section(
             curvature_values = tuple(moment_curvatures)
             if not curvature_values or len(curvature_values) > 101:
                 raise ValueError("تعداد انحناهای منحنی باید بین ۱ تا ۱۰۱ باشد")
-            moment_curve = trace_moment_curvature(
-                fiber_section,
-                curvature_values,
-                axis=moment_curvature_axis,
-                target_axial_force_N=target_axial_force_N,
-                axial_strain_bounds=(lower_strain, upper_strain),
-                force_tolerance_N=force_tolerance_N,
-                max_iterations=max_iterations,
-            )
+            if moment_curvature_axis == "biaxial":
+                moment_curve = trace_biaxial_moment_curvature(
+                    fiber_section,
+                    curvature_values,
+                    angle_rad=moment_curvature_angle_rad,
+                    target_axial_force_N=target_axial_force_N,
+                    axial_strain_bounds=(lower_strain, upper_strain),
+                    force_tolerance_N=force_tolerance_N,
+                    max_iterations=max_iterations,
+                )
+            else:
+                moment_curve = trace_moment_curvature(
+                    fiber_section,
+                    curvature_values,
+                    axis=moment_curvature_axis,
+                    target_axial_force_N=target_axial_force_N,
+                    axial_strain_bounds=(lower_strain, upper_strain),
+                    force_tolerance_N=force_tolerance_N,
+                    max_iterations=max_iterations,
+                )
         except (TypeError, ValueError, OverflowError) as exc:
             moment_curve_error = str(exc)
     return ConcreteSectionAnalysisReport(
@@ -270,15 +283,15 @@ def concrete_section_report_text(report):
         curve = report.moment_curvature
         lines.extend((
             "",
-            f"## منحنی لنگر–انحنا (محور {curve.axis}؛ مکانیکی)",
+            f"## منحنی لنگر–انحنا ({'دومحوره با زاویه ' + format(curve.angle_rad, '.9g') + ' rad' if hasattr(curve, 'angle_rad') else 'محور ' + curve.axis}؛ مکانیکی)",
             "",
             f"- نیروی محوری ثابت هدف: {REGISTRY.convert(curve.target_axial_force_N, 'N', 'kN'):.9g} kN",
-            "| انحنا (1/m) | ε0 | N (kN) | Mx (kN·m) | My (kN·m) | تکرار |",
-            "|---:|---:|---:|---:|---:|---:|",
+            "| κx (1/m) | κy (1/m) | ε0 | N (kN) | Mx (kN·m) | My (kN·m) | تکرار |",
+            "|---:|---:|---:|---:|---:|---:|---:|",
         ))
-        for curvature, point in zip(curve.curvature_values, curve.points):
+        for point in curve.points:
             lines.append(
-                f"| {curvature:.9g} | {point.axial_strain:.9g} | "
+                f"| {point.curvature_x:.9g} | {point.curvature_y:.9g} | {point.axial_strain:.9g} | "
                 f"{REGISTRY.convert(point.response.axial_force, 'N', 'kN'):.9g} | "
                 f"{REGISTRY.convert(point.response.moment_x, 'N.m', 'kN.m'):.9g} | "
                 f"{REGISTRY.convert(point.response.moment_y, 'N.m', 'kN.m'):.9g} | "
