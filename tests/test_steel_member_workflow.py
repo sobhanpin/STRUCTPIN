@@ -154,6 +154,25 @@ class RecordValidationTest(unittest.TestCase):
                 self.assertIsNone(report.elastic_buckling)
                 self.assertEqual(report.verdict, NOT_VERIFIABLE)
 
+    def test_corrupted_section_and_material_properties_are_rejected_by_audit(self):
+        mutations = (
+            ("section", "A", 0.0),
+            ("section", "Iy", float("nan")),
+            ("section", "Iz", None),
+            ("section", "J", -1.0),
+            ("material", "E", float("inf")),
+            ("material", "nu", 0.5),
+        )
+        for owner, key, bad_value in mutations:
+            with self.subTest(owner=owner, key=key, bad_value=bad_value):
+                project = cantilever()
+                record(project)
+                store = project.sections if owner == "section" else project.materials
+                store["S1" if owner == "section" else "S"][key] = bad_value
+                issues = project.steel_member_issues()
+                expected = "steel_bad_section_properties" if owner == "section" else "steel_bad_material_properties"
+                self.assertIn(expected, {issue.code for issue in issues})
+
     def test_non_dictionary_steel_record_is_reported_as_invalid(self):
         project = cantilever()
         record(project)
