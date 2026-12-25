@@ -557,8 +557,10 @@ class CorrelatedMechanicsReferenceTest(unittest.TestCase):
     def test_correlated_mechanics_rejects_missing_member_with_domain_error(self):
         project = cantilever()
         record(project)
+        state = {"result": "LC", "x": 0.0, "side": "left",
+                 "N": 0.0, "Vy": 0.0, "Vz": 0.0, "T": 0.0, "My": 0.0, "Mz": 0.0}
         with self.assertRaises(SpaceProjectError):
-            correlated_mechanics_reference(project, "MISSING", ())
+            correlated_mechanics_reference(project, "MISSING", (state,))
 
     def test_correlated_force_states_reject_non_sequences_even_when_empty(self):
         project = cantilever()
