@@ -1,0 +1,55 @@
+import unittest
+
+from structpin.services.concrete_section_analysis import analyze_concrete_section
+from structpin.services.space_project import SpaceProject, SpaceProjectError
+
+
+LAW = ((-0.01, -200e6), (0.0, 0.0), (0.01, 200e6))
+STEEL = ((-0.01, -2e9), (0.0, 0.0), (0.01, 2e9))
+SQUARE = ((0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0))
+
+
+class ConcreteSectionAnalysisServiceTests(unittest.TestCase):
+
+    def project(self, reinforced=False):
+        project = SpaceProject("Concrete analysis")
+        project.add_concrete_section(
+            "C1", SQUARE,
+            bars=((0.5, 0.5, 0.1),) if reinforced else (),
+            concrete_law_points=LAW,
+            steel_law_points=STEEL if reinforced else None,
+        )
+        return project
+
+    def test_service_returns_mechanics_and_never_a_capacity_verdict(self):
+        report = analyze_concrete_section(self.project(), "C1")
+        self.assertEqual(report.status, "MECHANICS_ONLY_NOT_DESIGN_CAPACITY")
+        self.assertEqual(report.capacity_status, "NOT_VERIFIABLE")
+        self.assertIsNone(report.neutral_axis)
+        self.assertTrue(report.limit_states)
+        self.assertTrue(all(item.status == "NOT_VERIFIABLE" for item in report.limit_states))
+        self.assertEqual(report.solution.response.axial_force, 0.0)
+
+    def test_service_runs_reinforced_section_and_returns_mesh_sensitivity(self):
+        report = analyze_concrete_section(
+            self.project(reinforced=True), "C1",
+            target_axial_force_N=10000.0,
+            target_moment_x_Nm=1000.0,
+            target_moment_y_Nm=-500.0,
+            subdivisions=2,
+        )
+        self.assertEqual(report.solution.status, "MECHANICS_ONLY_NOT_DESIGN_CAPACITY")
+        self.assertEqual(report.mesh_convergence.status, "MECHANICS_ONLY_NOT_DESIGN_CAPACITY")
+        self.assertGreaterEqual(len(report.solution.response.fiber_states), 3)
+        self.assertEqual(report.capacity_status, "NOT_VERIFIABLE")
+
+    def test_unknown_section_and_bad_load_are_rejected(self):
+        project = self.project()
+        with self.assertRaises(SpaceProjectError):
+            analyze_concrete_section(project, "MISSING")
+        with self.assertRaises(SpaceProjectError):
+            analyze_concrete_section(project, "C1", target_moment_x_Nm=float("inf"))
+
+
+if __name__ == "__main__":
+    unittest.main()

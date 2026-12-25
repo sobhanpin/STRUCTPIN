@@ -17,12 +17,13 @@ from PySide6.QtWidgets import (
 
 from structpin.gui import scene
 from structpin.gui.panels import (
-    CombinationPanel, LoadPanel, ModelPanel, PropertyPanel, ResultsPanel, SteelPanel, parse_factors,
+    CombinationPanel, ConcretePanel, LoadPanel, ModelPanel, PropertyPanel, ResultsPanel, SteelPanel, parse_factors,
     status_text,
 )
 from structpin.gui.viewport import MODE_ADD_MEMBER, MODE_ADD_NODE, MODE_SELECT, Viewport
 from structpin.services.edit_history import EditHistory
 from structpin.services.member_diagrams import governing, plane_series
+from structpin.services.concrete_section_analysis import analyze_concrete_section
 from structpin.services.member_envelope import member_envelope
 from structpin.services.steel_design import design_member
 from structpin.services.space_project import (
@@ -69,6 +70,7 @@ class MainWindow(QMainWindow):
         self.combo_panel = CombinationPanel()
         self.results_panel = ResultsPanel()
         self.steel_panel = SteelPanel()
+        self.concrete_panel = ConcretePanel()
         tabs = QTabWidget()
         # هر پنل داخل ScrollArea است تا محتوای پهن (ردیف‌های عددی) حداقل عرض پنجره را تعیین نکند.
         tabs.addTab(_scrolled(self.property_panel), "گره / عضو")
@@ -77,6 +79,7 @@ class MainWindow(QMainWindow):
         tabs.addTab(_scrolled(self.combo_panel), "ترکیب")
         tabs.addTab(_scrolled(self.results_panel), "نتایج")
         tabs.addTab(_scrolled(self.steel_panel), "فولاد")
+        tabs.addTab(_scrolled(self.concrete_panel), "بتن")
         right = QDockWidget("ویرایش", self)
         right.setWidget(tabs)
         right.setAllowedAreas(Qt.RightDockWidgetArea | Qt.LeftDockWidgetArea)
@@ -209,6 +212,11 @@ class MainWindow(QMainWindow):
         sp.saveRecord.connect(self._save_steel)
         sp.removeRecord.connect(self._remove_steel)
         sp.memberChanged.connect(lambda _m: self._refresh_steel())
+        cp = self.concrete_panel
+        cp.saveSection.connect(self._save_concrete_section)
+        cp.removeSection.connect(self._remove_concrete_section)
+        cp.analyzeSection.connect(self._analyze_concrete_section)
+        cp.sectionChanged.connect(lambda _name: self._refresh_concrete_panel())
 
     # ---------- کمک‌ها ----------
 
@@ -293,6 +301,7 @@ class MainWindow(QMainWindow):
         self.results_panel.load(p, self.results_panel.target.currentData())
         self._refresh_envelope()
         self._refresh_steel()
+        self._refresh_concrete_panel()
 
     def _refresh_scene(self):
         p = self.project
@@ -388,6 +397,34 @@ class MainWindow(QMainWindow):
 
     def _remove_steel(self, mid):
         self._act(lambda: self.project.remove_steel_member(mid))
+
+    def _save_concrete_section(self, name, data):
+        saved = self._act(lambda: self.project.add_concrete_section(
+            name, data["vertices"], bars=data["bars"],
+            concrete_law_points=data["concrete_law"],
+            steel_law_points=data["steel_law"],
+            replace=True,
+        ))
+        if saved:
+            self.concrete_panel.load(self.project, name)
+
+    def _remove_concrete_section(self, name):
+        self._act(lambda: self.project.remove_concrete_section(name))
+
+    def _analyze_concrete_section(self, name, options):
+        try:
+            report = analyze_concrete_section(self.project, name, **options)
+        except (SpaceProjectError, ValueError) as exc:
+            QMessageBox.warning(self, "تحلیل مقطع بتن", str(exc))
+            return
+        self.concrete_panel.show_report(report)
+        self.statusBar().showMessage(
+            f"تحلیل مکانیکی مقطع {name} انجام شد؛ ظرفیت آیین‌نامه‌ای NOT_VERIFIABLE است."
+        )
+
+    def _refresh_concrete_panel(self):
+        if hasattr(self, "concrete_panel"):
+            self.concrete_panel.load(self.project, self.concrete_panel.current_section())
 
     def _refresh_diagrams(self):
         """نمودار برش و لنگر فقط برای نتیجهٔ verified. هر خطا به‌صورت متن وضعیت گزارش می‌شود؛ نمودار ساختگی رسم نمی‌شود."""

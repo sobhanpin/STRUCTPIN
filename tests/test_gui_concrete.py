@@ -1,0 +1,80 @@
+"""رابط PySide6 مقطع بتن: ذخیره، تحلیل مکانیکی و نمایش وضعیت ظرفیت."""
+import os
+import unittest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+try:
+    from PySide6.QtWidgets import QApplication
+    HAVE_QT = True
+except ImportError:
+    HAVE_QT = False
+
+if HAVE_QT:
+    APP = QApplication.instance() or QApplication([])
+    from structpin.gui.main_window import MainWindow
+    from structpin.services.space_project import SpaceProject
+
+
+LAW = ((-0.01, -200e6), (0.0, 0.0), (0.01, 200e6))
+SQUARE = ((0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0))
+
+
+@unittest.skipUnless(HAVE_QT, "PySide6 غیرقابل بارگذاری است")
+class ConcreteGuiTest(unittest.TestCase):
+
+    def setUp(self):
+        self.window = MainWindow(project=SpaceProject("GUI concrete"))
+        self.panel = self.window.concrete_panel
+
+    def tearDown(self):
+        self.window.dirty = False
+        self.window.close()
+
+    def test_concrete_panel_is_in_main_window_and_saves_project_data(self):
+        self.assertIsNotNone(self.panel)
+        data = {
+            "vertices": SQUARE,
+            "bars": (),
+            "concrete_law": LAW,
+            "steel_law": None,
+        }
+        self.window._save_concrete_section("C1", data)
+        self.assertIn("C1", self.window.project.concrete_sections)
+        self.assertEqual(self.panel.current_section(), "C1")
+        self.assertTrue(self.window.dirty)
+
+    def test_panel_runs_mechanics_and_displays_not_verifiable_capacity(self):
+        self.window._save_concrete_section("C1", {
+            "vertices": SQUARE,
+            "bars": (),
+            "concrete_law": LAW,
+            "steel_law": None,
+        })
+        self.window._analyze_concrete_section("C1", {
+            "target_axial_force_N": 0.0,
+            "target_moment_x_Nm": 0.0,
+            "target_moment_y_Nm": 0.0,
+            "subdivisions": 2,
+        })
+        self.assertIn("MECHANICS_ONLY_NOT_DESIGN_CAPACITY", self.panel.report.text())
+        self.assertIn("NOT_VERIFIABLE", self.panel.report.text())
+
+    def test_unsaved_section_edits_block_analysis(self):
+        self.panel.name.setText("Unsaved")
+        self.assertTrue(self.panel.form_dirty)
+        self.panel._on_analyze()
+        self.assertIn("ذخیره نشده", self.panel.report.text())
+
+    def test_panel_removes_section_from_project(self):
+        self.window._save_concrete_section("C1", {
+            "vertices": SQUARE,
+            "bars": (),
+            "concrete_law": LAW,
+            "steel_law": None,
+        })
+        self.window._remove_concrete_section("C1")
+        self.assertNotIn("C1", self.window.project.concrete_sections)
+
+
+if __name__ == "__main__":
+    unittest.main()

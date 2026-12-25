@@ -3,7 +3,7 @@
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
-    QLineEdit, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QLineEdit, QPlainTextEdit, QPushButton, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from structpin.services.space_project import NODAL_FIELDS, RESTRAINT_FIELDS
@@ -735,3 +735,234 @@ class SteelPanel(QWidget):
                     "(مرجع مکانیکی؛ ظرفیت طراحی نیست)"
                 )
         self.reasons.setText("\n".join(lines))
+
+
+class ConcretePanel(QWidget):
+    """ویرایش مقطع بتن‌آرمه و اجرای تحلیل مکانیکی مقطع؛ بدون حکم ظرفیت آیین‌نامه‌ای."""
+
+    saveSection = Signal(str, object)
+    removeSection = Signal(str)
+    analyzeSection = Signal(str, object)
+    sectionChanged = Signal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        layout = QVBoxLayout(self)
+        top = QHBoxLayout()
+        self.section = QComboBox()
+        self.section.currentIndexChanged.connect(
+            lambda _i: self.sectionChanged.emit(self.current_section() or "")
+        )
+        top.addWidget(QLabel("مقطع:"))
+        top.addWidget(self.section, 1)
+        layout.addLayout(top)
+
+        form_box = QGroupBox("هندسه و قوانین مصالح — ورودی کاربر")
+        form = QFormLayout(form_box)
+        self.name = QLineEdit()
+        form.addRow("نام مقطع", self.name)
+
+        self.vertices = QPlainTextEdit()
+        self.vertices.setMaximumHeight(90)
+        self.vertices.setPlaceholderText("هر خط: x,y بر حسب متر؛ رأس‌ها به ترتیب پیرامون مقطع")
+        form.addRow("رؤوس چندضلعی (m)", self.vertices)
+
+        self.bars = QPlainTextEdit()
+        self.bars.setMaximumHeight(75)
+        self.bars.setPlaceholderText("هر خط: x,y,diameter بر حسب متر؛ اختیاری")
+        form.addRow("میلگردها (m)", self.bars)
+
+        self.concrete_law = QPlainTextEdit()
+        self.concrete_law.setMaximumHeight(90)
+        self.concrete_law.setPlaceholderText("هر خط: strain,stress(Pa)؛ کرنش صعودی، بدون برون‌یابی")
+        form.addRow("قانون تنش-کرنش بتن", self.concrete_law)
+
+        self.steel_law = QPlainTextEdit()
+        self.steel_law.setMaximumHeight(75)
+        self.steel_law.setPlaceholderText("هر خط: strain,stress(Pa)؛ برای مقطع دارای میلگرد الزامی")
+        form.addRow("قانون تنش-کرنش فولاد", self.steel_law)
+
+        actions = QHBoxLayout()
+        save = QPushButton("ذخیره / به‌روزرسانی مقطع")
+        save.clicked.connect(self._on_save)
+        remove = QPushButton("حذف مقطع")
+        remove.clicked.connect(self._on_remove)
+        actions.addWidget(save)
+        actions.addWidget(remove)
+        form.addRow(actions)
+        self.record_status = QLabel(
+            "قوانین مصالح باید از دادهٔ آزمایشگاهی/ورودی کاربر تهیه شوند؛ هیچ مقدار آیین‌نامه‌ای پیش‌فرض نیست."
+        )
+        self.record_status.setWordWrap(True)
+        form.addRow(self.record_status)
+        layout.addWidget(form_box)
+
+        load_box = QGroupBox("تحلیل تعادل مقطع — مکانیک، نه ظرفیت طراحی")
+        load_form = QFormLayout(load_box)
+        self.axial = _spin(0.0, 3)
+        self.moment_x = _spin(0.0, 3)
+        self.moment_y = _spin(0.0, 3)
+        self.subdivisions = QSpinBox()
+        self.subdivisions.setRange(0, 6)
+        self.subdivisions.setValue(2)
+        load_form.addRow("N هدف (N)", self.axial)
+        load_form.addRow("Mx هدف (N·m)", self.moment_x)
+        load_form.addRow("My هدف (N·m)", self.moment_y)
+        load_form.addRow("سطح ریزسازی مش", self.subdivisions)
+        analyze = QPushButton("تحلیل مقطع")
+        analyze.clicked.connect(self._on_analyze)
+        load_form.addRow(analyze)
+        layout.addWidget(load_box)
+
+        self.report = QLabel("گزارش مکانیکی مقطع هنوز محاسبه نشده است.")
+        self.report.setWordWrap(True)
+        layout.addWidget(self.report)
+        self._loading = False
+        self.form_dirty = False
+        for editor in (self.name, self.vertices, self.bars, self.concrete_law, self.steel_law):
+            editor.textChanged.connect(self._mark_form_dirty)
+        layout.addStretch(1)
+
+    @staticmethod
+    def _parse_rows(text, columns, label, *, required):
+        rows = []
+        for line_number, line in enumerate(text.splitlines(), start=1):
+            line = line.strip()
+            if not line:
+                continue
+            parts = [part.strip() for part in line.replace(";", ",").split(",")]
+            if len(parts) != columns:
+                raise ValueError(f"{label}، خط {line_number}: باید {columns} عدد جداشده با کاما داشته باشد")
+            try:
+                rows.append(tuple(float(part) for part in parts))
+            except ValueError as exc:
+                raise ValueError(f"{label}، خط {line_number}: مقدار عددی معتبر نیست") from exc
+        if required and not rows:
+            raise ValueError(f"{label}: دست‌کم یک ردیف لازم است")
+        return tuple(rows)
+
+    def current_section(self):
+        return self.section.currentData()
+
+    def _mark_form_dirty(self):
+        if not self._loading:
+            self.form_dirty = True
+            self.report.setText("ورودی‌های مقطع تغییر کرده‌اند؛ ابتدا ذخیره/به‌روزرسانی و سپس تحلیل را اجرا کنید.")
+
+    def load(self, project, section_name=None):
+        self._loading = True
+        selected = section_name or self.current_section()
+        self.section.blockSignals(True)
+        self.section.clear()
+        for name in sorted(project.concrete_sections):
+            self.section.addItem(name, name)
+        if selected and self.section.findData(selected) >= 0:
+            self.section.setCurrentIndex(self.section.findData(selected))
+        elif self.section.count():
+            self.section.setCurrentIndex(0)
+        self.section.blockSignals(False)
+
+        current = self.current_section()
+        if current is None:
+            self.name.clear()
+            self.vertices.clear()
+            self.bars.clear()
+            self.concrete_law.clear()
+            self.steel_law.clear()
+            self.record_status.setText(
+                "مقطعی ذخیره نشده است. هندسه و قوانین تنش-کرنش را وارد کنید؛ مقادیر پیش‌فرض آیین‌نامه‌ای وجود ندارد."
+            )
+            self.report.setText("گزارش مکانیکی مقطع هنوز محاسبه نشده است.")
+            self.form_dirty = False
+            self._loading = False
+            return
+        record = project.concrete_sections[current]
+        self.name.setText(current)
+        self.vertices.setPlainText("\n".join(f"{x:.12g},{y:.12g}" for x, y in record["vertices"]))
+        self.bars.setPlainText("\n".join(
+            f"{x:.12g},{y:.12g},{d:.12g}" for x, y, d in record["bars"]
+        ))
+        self.concrete_law.setPlainText("\n".join(
+            f"{strain:.12g},{stress:.12g}" for strain, stress in record["concrete_law"]
+        ))
+        self.steel_law.setPlainText("" if record["steel_law"] is None else "\n".join(
+            f"{strain:.12g},{stress:.12g}" for strain, stress in record["steel_law"]
+        ))
+        self.record_status.setText(
+            "مقطع ذخیره شده است؛ قوانین مصالح ورودی کاربرند و ظرفیت آیین‌نامه‌ای از این پنل محاسبه نمی‌شود."
+        )
+        self.report.setText("مقطع انتخاب‌شده بارگذاری شد؛ برای مشاهدهٔ پاسخ، تحلیل را اجرا کنید.")
+        self.form_dirty = False
+        self._loading = False
+
+    def _on_save(self):
+        name = self.name.text().strip()
+        if not name:
+            self.record_status.setText("نام مقطع الزامی است.")
+            return
+        try:
+            data = {
+                "vertices": self._parse_rows(self.vertices.toPlainText(), 2, "رؤوس", required=True),
+                "bars": self._parse_rows(self.bars.toPlainText(), 3, "میلگردها", required=False),
+                "concrete_law": self._parse_rows(
+                    self.concrete_law.toPlainText(), 2, "قانون بتن", required=True,
+                ),
+                "steel_law": self._parse_rows(
+                    self.steel_law.toPlainText(), 2, "قانون فولاد", required=False,
+                ) or None,
+            }
+        except ValueError as exc:
+            self.record_status.setText(str(exc))
+            return
+        self.saveSection.emit(name, data)
+
+    def _on_remove(self):
+        name = self.current_section()
+        if name:
+            self.removeSection.emit(name)
+
+    def _on_analyze(self):
+        if self.form_dirty:
+            self.report.setText("ورودی‌ها ذخیره نشده‌اند؛ ابتدا «ذخیره / به‌روزرسانی مقطع» را بزنید.")
+            return
+        name = self.current_section()
+        if not name:
+            self.report.setText("ابتدا یک مقطع را ذخیره کنید.")
+            return
+        self.analyzeSection.emit(name, {
+            "target_axial_force_N": self.axial.value(),
+            "target_moment_x_Nm": self.moment_x.value(),
+            "target_moment_y_Nm": self.moment_y.value(),
+            "subdivisions": self.subdivisions.value(),
+        })
+
+    def show_report(self, report):
+        solution = report.solution
+        response = solution.response
+        lines = [
+            f"وضعیت: {report.status}",
+            "ظرفیت طراحی: NOT_VERIFIABLE — هیچ PASS/FAIL آیین‌نامه‌ای صادر نشده است.",
+            f"N = {response.axial_force:.6g} N",
+            f"Mx = {response.moment_x:.6g} N·m",
+            f"My = {response.moment_y:.6g} N·m",
+            f"ε0 = {solution.axial_strain:.6g}; κx = {solution.curvature_x:.6g} 1/m; "
+            f"κy = {solution.curvature_y:.6g} 1/m",
+            f"تعداد تکرار حل تعادل: {solution.iterations}",
+            f"الیاف/سهم‌ها: {len(response.fiber_states)}",
+        ]
+        axis = report.neutral_axis
+        if axis is None:
+            lines.append("محور خنثی یکتا ندارد (انحنای صفر).")
+        else:
+            lines.append(
+                f"محور خنثی از نقطهٔ ({axis.point_x:.6g}, {axis.point_y:.6g}) m "
+                f"با زاویهٔ {axis.direction_angle_rad:.6g} rad عبور می‌کند."
+            )
+        mesh = report.mesh_convergence
+        error = mesh.relative_errors[-1]
+        lines.append(
+            f"حساسیت مش: خطای نسبی آخرین ریزسازی = {error:.6g}; "
+            f"عبور از تلورانس = {'بله' if mesh.converged else 'خیر'}"
+        )
+        lines.extend(f"{item.title}: {item.status}" for item in report.limit_states)
+        self.report.setText("\n".join(lines))

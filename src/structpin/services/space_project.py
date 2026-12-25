@@ -30,7 +30,8 @@ from structpin.services.load_combinations_3d import (
     LoadCase, LoadCombination, build_combination_model,
 )
 
-SCHEMA = "structpin.space_project/1"
+SCHEMA = "structpin.space_project/2"
+LEGACY_SCHEMAS = frozenset({"structpin.space_project/1"})
 from structpin.unit_names import LENGTH, FORCE, STRESS  # noqa: E402
 UNITS = {"length": LENGTH, "force": FORCE, "stress": STRESS}
 MIN_LENGTH = 1e-9
@@ -105,7 +106,88 @@ class SpaceProject:
         self.cases = {}
         self.combinations = {}
         self.steel_members = {}
+        self.concrete_sections = {}
         self.results = {}
+
+    # ---------- مقاطع بتن و قوانین مصالح کاربر ----------
+
+    def add_concrete_section(
+        self, name, vertices, *, bars=(), concrete_law_points, steel_law_points=None, replace=False,
+    ):
+        """Store a user-defined polygonal concrete section and stress-strain laws.
+
+        Values use project base units: m for coordinates/diameters and Pa for stress.
+        This is a mechanics model only; it does not identify a code grade or design
+        resistance.
+        """
+        _name(name, "مقطع بتن")
+        if not isinstance(replace, bool):
+            raise SpaceProjectError("پرچم replace باید بولی باشد")
+        if name in self.concrete_sections and not replace:
+            raise SpaceProjectError(f"مقطع بتن {name!r} وجود دارد؛ برای ویرایش از replace=True استفاده کنید")
+        from structpin.design.concrete import PolygonConcreteSection, ReinforcingBar, StressStrainLaw
+
+        try:
+            raw_vertices = tuple(vertices)
+            raw_bars = tuple(bars)
+            raw_concrete_points = tuple(concrete_law_points)
+            raw_steel_points = None if steel_law_points is None else tuple(steel_law_points)
+            normalized_vertices = tuple(
+                tuple(_finite(value, "مختصات رأس مقطع بتن") for value in point)
+                for point in raw_vertices
+            )
+            if any(len(point) != 2 for point in normalized_vertices):
+                raise ValueError("هر رأس مقطع باید دقیقاً دو مختصات داشته باشد")
+            normalized_bars = tuple(
+                ReinforcingBar(
+                    _finite(row[0], "مختصات میلگرد x"),
+                    _finite(row[1], "مختصات میلگرد y"),
+                    _positive(row[2], "قطر میلگرد"),
+                )
+                for row in raw_bars
+                if len(row) == 3
+            )
+            if len(normalized_bars) != len(raw_bars):
+                raise ValueError("هر میلگرد باید دقیقاً x، y و قطر داشته باشد")
+            concrete_points = tuple(
+                (_finite(point[0], "کرنش قانون بتن"),
+                 _finite(point[1], "تنش قانون بتن"))
+                for point in raw_concrete_points
+                if len(point) == 2
+            )
+            if len(concrete_points) != len(raw_concrete_points):
+                raise ValueError("هر نقطهٔ قانون بتن باید کرنش و تنش داشته باشد")
+            concrete_law = StressStrainLaw(concrete_points)
+            if normalized_bars and steel_law_points is None:
+                raise ValueError("برای مقطع دارای میلگرد، قانون تنش-کرنش فولاد الزامی است")
+            steel_points = None
+            if raw_steel_points is not None:
+                steel_points = tuple(
+                    (_finite(point[0], "کرنش قانون فولاد"),
+                     _finite(point[1], "تنش قانون فولاد"))
+                    for point in raw_steel_points
+                    if len(point) == 2
+                )
+                if len(steel_points) != len(raw_steel_points):
+                    raise ValueError("هر نقطهٔ قانون فولاد باید کرنش و تنش داشته باشد")
+                StressStrainLaw(steel_points)
+            PolygonConcreteSection(normalized_vertices, normalized_bars)
+        except (TypeError, IndexError, ValueError, OverflowError, SpaceProjectError) as exc:
+            if isinstance(exc, SpaceProjectError):
+                raise
+            raise SpaceProjectError(f"تعریف مقطع بتن {name!r} معتبر نیست: {exc}") from exc
+
+        self.concrete_sections[name] = {
+            "vertices": [list(point) for point in normalized_vertices],
+            "bars": [[bar.x, bar.y, bar.diameter] for bar in normalized_bars],
+            "concrete_law": [list(point) for point in concrete_points],
+            "steel_law": None if steel_points is None else [list(point) for point in steel_points],
+        }
+
+    def remove_concrete_section(self, name):
+        if name not in self.concrete_sections:
+            raise SpaceProjectError(f"مقطع بتن {name!r} وجود ندارد")
+        del self.concrete_sections[name]
 
     # ---------- شبکه و ترازها ----------
 
@@ -570,6 +652,17 @@ class SpaceProject:
         definition = self._core_definition()
         if self.steel_members:
             definition["steel_members"] = {m: dict(sorted(r.items())) for m, r in sorted(self.steel_members.items())}
+        if self.concrete_sections:
+            definition["concrete_sections"] = {
+                name: {
+                    "vertices": [list(point) for point in record["vertices"]],
+                    "bars": [list(bar) for bar in record["bars"]],
+                    "concrete_law": [list(point) for point in record["concrete_law"]],
+                    "steel_law": None if record["steel_law"] is None
+                    else [list(point) for point in record["steel_law"]],
+                }
+                for name, record in sorted(self.concrete_sections.items())
+            }
         return definition
 
     def _core_definition(self):
@@ -611,7 +704,7 @@ class SpaceProject:
 
     @classmethod
     def from_dict(cls, data):
-        if not isinstance(data, dict) or data.get("schema") != SCHEMA:
+        if not isinstance(data, dict) or data.get("schema") not in ({SCHEMA} | LEGACY_SCHEMAS):
             raise SpaceProjectError("نسخهٔ فایل پروژهٔ سه‌بعدی پشتیبانی نمی‌شود")
         definition = data.get("definition")
         if not isinstance(definition, dict):
@@ -655,8 +748,21 @@ class SpaceProject:
                                      lateral_brace_z=rec["lateral_brace_z"],
                                      end_torsion_restraint=rec["end_torsion_restraint"],
                                      reference=rec["reference"])
+        concrete_definitions = definition.get("concrete_sections", {})
+        if not isinstance(concrete_definitions, dict):
+            raise SpaceProjectError("بخش مقاطع بتن در فایل پروژه معتبر نیست")
+        for name, record in concrete_definitions.items():
+            if not isinstance(record, dict) or "vertices" not in record or "concrete_law" not in record:
+                raise SpaceProjectError(f"تعریف مقطع بتن {name!r} ناقص است")
+            project.add_concrete_section(
+                name, record["vertices"], bars=record.get("bars", ()),
+                concrete_law_points=record["concrete_law"],
+                steel_law_points=record.get("steel_law"),
+            )
         if project.digest() != data["digest"]:
-            raise SpaceProjectError("بازسازی تعریف پروژه با دیجست ذخیره‌شده همخوان نیست")
+            # An explicitly empty optional v2 section block normalizes to omission.
+            if definition.get("concrete_sections") != {} or project.concrete_sections:
+                raise SpaceProjectError("بازسازی تعریف پروژه با دیجست ذخیره‌شده همخوان نیست")
         for name, entry in data.get("results", {}).items():
             project.results[name] = _result_from_dict(entry)
         return project
