@@ -18,7 +18,7 @@ from structpin.design.steel.interfaces import (
     DesignContext,
     UnimplementedCapacityModule,
 )
-from structpin.design.steel.gate import bind_non_code, bind_synthetic, PropertyOrigin, require_official
+from structpin.design.steel.gate import bind_non_code, bind_synthetic, bind_official, PropertyOrigin, require_official
 from structpin.design.steel.materials import REQUIRED_MATERIAL_PROPERTIES, SteelGrade
 from structpin.design.steel.sections import REQUIRED_SECTION_PROPERTIES, SectionRecord
 
@@ -99,6 +99,31 @@ class MaterialModelTest(unittest.TestCase):
             g.get("Fy")
         with self.assertRaises(NotVerified):
             g.get("Fu")
+
+    def test_grade_rejects_official_properties_from_mixed_editions_atomically(self):
+        def official_bound(code_id, name):
+            reg = CodeRegistry()
+            reg.add_family(code_id, "IR", "[تست]", "[تست]")
+            edition_id = code_id + ".ed1"
+            reg.add_edition(code_id, edition_id, "ed1", "edition", issued_date="2030-02-01",
+                            effective_from="2030-02-01", source=SRC, is_test_data=False, methods=("LRFD",))
+            reg.add_parameter(code_id, edition_id,
+                              ParameterRecord(param_id=name, clause_ref="[تست]", value=1.0,
+                                              unit=_canonical_unit(name)))
+            policy = ProjectCodePolicy(code_id, "2030-06-01")
+            fx.activate(reg, code_id, edition_id, actor="tester")
+            fx.pin(policy, reg, code_id, edition_id, actor="tester")
+            context = DesignContext.from_project(policy, reg, code_id, "LRFD")
+            return bind_official(context, reg, policy, name=name, param_id=name)
+
+        grade = SteelGrade("[تست] گرید", "[تست] استاندارد")
+        fy = official_bound("test.steel.code.a", "Fy")
+        fu = official_bound("test.steel.code.b", "Fu")
+        grade.add("Fy", fy)
+        with self.assertRaises(NotVerified):
+            grade.add("Fu", fu)
+        self.assertNotIn("Fu", grade.properties)
+        self.assertEqual(grade.properties["Fy"].edition_id, fy.edition_id)
 
 
 class GateNumericValidationTest(unittest.TestCase):
