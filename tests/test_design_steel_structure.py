@@ -139,13 +139,18 @@ class NoHiddenCodeConstantsTest(unittest.TestCase):
     """هیچ عدد ثابت آیین‌نامه‌ای در کد زیرساخت و طراحی وجود ندارد (به جز ۰ و ۱ برای منطق ساختاری)."""
 
     ALLOWED = {0, 1, 0.0, 1.0}
+    # این مقادیر فقط در ماژول هندسهٔ خالص مجازند؛ آن‌ها هویت‌های ریاضی‌اند، نه ضرایب طراحی.
+    GEOMETRY_IDENTITIES = {2.0, 3.0, 4.0, 12.0, 64.0}
 
     def _numeric_constants(self, path):
         tree = ast.parse(path.read_text(encoding="utf-8"))
+        allowed = set(self.ALLOWED)
+        if path.as_posix().endswith("design/concrete/geometry.py"):
+            allowed.update(self.GEOMETRY_IDENTITIES)
         found = []
         for node in ast.walk(tree):
             if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) \
-                    and not isinstance(node.value, bool) and node.value not in self.ALLOWED:
+                    and not isinstance(node.value, bool) and node.value not in allowed:
                 found.append((node.lineno, node.value))
         return found
 
