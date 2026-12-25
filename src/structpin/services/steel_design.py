@@ -462,8 +462,8 @@ def design_member(project, member_id, names=None, capacity_source=None, registry
                   code_id=None, edition_id=None):
     """گزارش تقاضا-ظرفیت عضو.
 
-    capacity_source: فقط برای آزمون‌ها و آینده؛ نگاشت کد حالت حدی به ظرفیت رسمی (N یا N·m).
-    در مسیر تولیدی این مقدار None است و همهٔ حالت‌ها NOT_VERIFIABLE می‌مانند.
+    ظرفیت مستقیم از فراخواننده پذیرفته نمی‌شود. این پارامتر فقط برای سازگاری امضای قدیمی نگه داشته شده
+    و هر مقدار غیر None را رد می‌کند؛ ظرفیت آینده باید از رجیستری و گیت Verified به‌دست آید.
     """
     if member_id not in project.members:
         raise SpaceProjectError(f"عضو {member_id!r} در مدل نیست")
