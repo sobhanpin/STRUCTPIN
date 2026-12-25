@@ -487,9 +487,23 @@ class SpaceProject:
         # رکورد فولاد داده طراحی است؛ ناهمخوانی آن تحلیل سازه را متوقف نمی‌کند.
         # در فهرست اعتبارسنجی تحلیل به‌صورت هشدار می‌آید؛ گیت طراحی آن را خطا می‌بیند (steel_member_issues).
         issues.extend(Issue("warning", i.code, i.obj, i.message) for i in self.steel_member_issues())
-        for connection_name, geometry in self.steel_connections.items():
-            member_id = geometry.get("member_id")
-            section_id = geometry.get("section_id")
+        for connection_name, record in self.steel_connections.items():
+            if not isinstance(record, dict):
+                err("steel_connection_invalid_record", connection_name,
+                    f"رکورد اتصال {connection_name!r} باید یک سند هندسهٔ نگاشت‌پذیر باشد")
+                continue
+            try:
+                from structpin.design.steel.connection_geometry import (
+                    geometry_from_dict, validate_connection_geometry,
+                )
+                geometry = geometry_from_dict(record)
+                validate_connection_geometry(geometry)
+            except (TypeError, KeyError, ValueError, OverflowError) as exc:
+                err("steel_connection_invalid_record", connection_name,
+                    f"سند هندسهٔ اتصال {connection_name!r} نامعتبر یا دستکاری‌شده است: {exc}")
+                continue
+            member_id = geometry.member_id
+            section_id = geometry.section_id
             if member_id not in self.members:
                 err("steel_connection_missing_member", connection_name,
                     f"اتصال {connection_name} به عضو ناموجود {member_id!r} ارجاع دارد")
