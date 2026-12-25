@@ -48,13 +48,13 @@ class ReinforcingBar:
     @property
     def area(self):
         squared = _finite(self.diameter * self.diameter, "مربع قطر میلگرد")
-        return _finite(math.pi * squared / _FOUR, "مساحت میلگرد")
+        return _finite((math.pi / _FOUR) * squared, "مساحت میلگرد")
 
     @property
     def centroidal_inertia(self):
         squared = _finite(self.diameter * self.diameter, "مربع قطر میلگرد")
         fourth_power = _finite(squared * squared, "توان چهارم قطر میلگرد")
-        value = _finite(math.pi * fourth_power / _SIXTY_FOUR, "ممان اینرسی مرکزی میلگرد")
+        value = _finite((math.pi / _SIXTY_FOUR) * fourth_power, "ممان اینرسی مرکزی میلگرد")
         return value, value
 
 
@@ -124,8 +124,8 @@ class RectangularConcreteSection:
         height_cubed = _finite(height_squared * self.height, "توان سوم ارتفاع مقطع")
         width_squared = _finite(self.width * self.width, "مربع عرض مقطع")
         width_cubed = _finite(width_squared * self.width, "توان سوم عرض مقطع")
-        ixx = _finite(self.width * height_cubed / _TWELVE, "ممان ناخالص حول x")
-        iyy = _finite(self.height * width_cubed / _TWELVE, "ممان ناخالص حول y")
+        ixx = _finite((self.width / _TWELVE) * height_cubed, "ممان ناخالص حول x")
+        iyy = _finite((self.height / _TWELVE) * width_cubed, "ممان ناخالص حول y")
         ixy = 0.0
         steel_ixx = steel_iyy = steel_ixy = 0.0
         for bar in self.bars:
