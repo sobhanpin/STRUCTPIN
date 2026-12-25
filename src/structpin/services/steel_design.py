@@ -365,6 +365,14 @@ class DesignReport:
     correlated_force_states: tuple = ()     # بردار نیروهای هم‌زمان در هر ایستگاه؛ بدون فرمول اندرکنش
     correlated_mechanics_states: tuple = ()  # مراجع تنش مکانیکی هم‌زمان در هر ایستگاه
 
+    @property
+    def capacity_complete(self):
+        """True only when every required limit state has a real, evaluated capacity."""
+        return bool(self.rows) and all(
+            row.capacity is not None and row.status in (PASS, FAIL)
+            for row in self.rows
+        )
+
 
 def nominal_axial_stress_reference(project, member_id, demand):
     """تنش میانگین محوری از N/A، بدون تفسیر ظرفیت یا مقاومت."""
@@ -630,7 +638,8 @@ def steel_member_report_text(report, issues_text=""):
     lines = [
         f"# گزارش طراحی/مکانیک عضو فولادی: {report.member}",
         "",
-        f"- کامل بودن داده‌ها: {report.complete}",
+        f"- کامل بودن داده‌های عضو و پوشش تقاضا: {report.complete}",
+        f"- کامل بودن کنترل ظرفیت همهٔ حالت‌های حدی: {report.capacity_complete}",
         f"- حکم کلی: **{report.verdict}**",
         "- ظرفیت‌های فاقد منبع رسمی Verified، NOT_VERIFIABLE باقی می‌مانند.",
         "",
