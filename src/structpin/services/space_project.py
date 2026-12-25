@@ -625,7 +625,13 @@ class SpaceProject:
             raise SpaceProjectError("محور مرجع پشتیبانی‌شده فقط default_Z است")
         ly = _positive(effective_length_y, "طول مؤثر حول محور y")
         lz = _positive(effective_length_z, "طول مؤثر حول محور z")
-        self.steel_members[member_id] = {
+        sy = None if section_modulus_y is None else _positive(
+            section_modulus_y, "مدول مقطع الاستیک حول y",
+        )
+        sz = None if section_modulus_z is None else _positive(
+            section_modulus_z, "مدول مقطع الاستیک حول z",
+        )
+        candidate = {
             "section": section,
             "material": material,
             "reference": reference,
@@ -635,14 +641,11 @@ class SpaceProject:
             "lateral_brace_z": bool(lateral_brace_z),
             "end_torsion_restraint": bool(end_torsion_restraint),
         }
-        if section_modulus_y is not None:
-            self.steel_members[member_id]["section_modulus_y"] = _positive(
-                section_modulus_y, "مدول مقطع الاستیک حول y",
-            )
-        if section_modulus_z is not None:
-            self.steel_members[member_id]["section_modulus_z"] = _positive(
-                section_modulus_z, "مدول مقطع الاستیک حول z",
-            )
+        if sy is not None:
+            candidate["section_modulus_y"] = sy
+        if sz is not None:
+            candidate["section_modulus_z"] = sz
+        self.steel_members[member_id] = candidate
 
     def remove_steel_member(self, member_id):
         if member_id not in self.steel_members:

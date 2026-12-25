@@ -56,6 +56,16 @@ class RecordValidationTest(unittest.TestCase):
         with self.assertRaises(SpaceProjectError):
             p.add_section("HUGE", A=10**1000, Iy=1.0, Iz=1.0, J=1.0)
 
+    def test_invalid_optional_section_modulus_update_is_atomic(self):
+        p = cantilever()
+        record(p, section_modulus_y=2e-4)
+        original = dict(p.steel_members["M1"])
+        for bad in (0.0, -1.0, float("nan"), float("inf"), 10**1000):
+            with self.subTest(value=type(bad).__name__):
+                with self.assertRaises(SpaceProjectError):
+                    record(p, section_modulus_y=bad)
+                self.assertEqual(p.steel_members["M1"], original)
+
     def test_nonpositive_effective_length_is_refused(self):
         p = cantilever()
         for bad in (0.0, -1.0, float("nan")):
