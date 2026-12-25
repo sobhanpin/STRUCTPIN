@@ -696,12 +696,23 @@ class SpaceProject:
             elif section_id not in self.sections:
                 issues.append(Issue("error", "steel_bad_section", mid,
                                     f"مقطع {section_id} در پروژه نیست"))
-            elif member.get("section") != section_id:
-                issues.append(Issue("error", "steel_section_conflict", mid,
-                                    f"مقطع رکورد ({section_id}) با مقطع عضو ({member.get('section')}) یکی نیست"))
             else:
-                issues.append(Issue("warning", "steel_unverified_section", mid,
-                                    f"مقطع {section_id} داده ورودی کاربر است و منبع رسمی ندارد"))
+                if member.get("section") != section_id:
+                    issues.append(Issue("error", "steel_section_conflict", mid,
+                                        f"مقطع رکورد ({section_id}) با مقطع عضو ({member.get('section')}) یکی نیست"))
+                else:
+                    issues.append(Issue("warning", "steel_unverified_section", mid,
+                                        f"مقطع {section_id} داده ورودی کاربر است و منبع رسمی ندارد"))
+                section_data = self.sections[section_id]
+                if not isinstance(section_data, dict):
+                    issues.append(Issue("error", "steel_bad_section_properties", mid,
+                                        "داده‌های مقطع فولادی باید دیکشنری باشند"))
+                else:
+                    for property_name in ("A", "Iy", "Iz", "J"):
+                        try:
+                            _positive(section_data.get(property_name), f"خاصیت هندسی {property_name} مقطع")
+                        except SpaceProjectError as exc:
+                            issues.append(Issue("error", "steel_bad_section_properties", mid, str(exc)))
 
             if not material_valid:
                 issues.append(Issue("error", "steel_bad_material_reference", mid,
@@ -709,12 +720,28 @@ class SpaceProject:
             elif material_id not in self.materials:
                 issues.append(Issue("error", "steel_bad_material", mid,
                                     f"مصالح {material_id} در پروژه نیست"))
-            elif member.get("material") != material_id:
-                issues.append(Issue("error", "steel_material_conflict", mid,
-                                    f"مصالح رکورد ({material_id}) با مصالح عضو ({member.get('material')}) یکی نیست"))
             else:
-                issues.append(Issue("warning", "steel_unverified_material", mid,
-                                    f"مصالح {material_id} داده ورودی کاربر است و منبع رسمی ندارد"))
+                if member.get("material") != material_id:
+                    issues.append(Issue("error", "steel_material_conflict", mid,
+                                        f"مصالح رکورد ({material_id}) با مصالح عضو ({member.get('material')}) یکی نیست"))
+                else:
+                    issues.append(Issue("warning", "steel_unverified_material", mid,
+                                        f"مصالح {material_id} داده ورودی کاربر است و منبع رسمی ندارد"))
+                material_data = self.materials[material_id]
+                if not isinstance(material_data, dict):
+                    issues.append(Issue("error", "steel_bad_material_properties", mid,
+                                        "داده‌های مصالح فولادی باید دیکشنری باشند"))
+                else:
+                    try:
+                        _positive(material_data.get("E"), "مدول الاستیسیتهٔ مصالح فولاد")
+                    except SpaceProjectError as exc:
+                        issues.append(Issue("error", "steel_bad_material_properties", mid, str(exc)))
+                    try:
+                        poisson = _finite(material_data.get("nu"), "ضریب پواسون مصالح فولاد")
+                        if not (-1.0 < poisson < 0.5):
+                            raise SpaceProjectError("ضریب پواسون مصالح فولاد باید در بازهٔ باز (۱-، ۰٫۵) باشد")
+                    except SpaceProjectError as exc:
+                        issues.append(Issue("error", "steel_bad_material_properties", mid, str(exc)))
 
             if rec.get("reference") != self.STEEL_REFERENCE:
                 issues.append(Issue("error", "steel_bad_reference", mid,
