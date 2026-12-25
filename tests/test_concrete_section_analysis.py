@@ -2,6 +2,8 @@ import os
 import tempfile
 import unittest
 
+from pypdf import PdfReader
+
 from structpin.services.concrete_section_analysis import (
     analyze_concrete_section, concrete_section_report_text,
 )
@@ -62,9 +64,10 @@ class ConcreteSectionAnalysisServiceTests(unittest.TestCase):
             path = os.path.join(folder, "section.pdf")
             self.assertEqual(render_concrete_section_pdf(report, path), path)
             with open(path, "rb") as handle:
-                content = handle.read()
-            self.assertTrue(content.startswith(b"%PDF-"))
-            self.assertIn(b"NOT_VERIFIABLE", content)
+                self.assertTrue(handle.read(5) == b"%PDF-")
+            extracted = "\\n".join(page.extract_text() or "" for page in PdfReader(path).pages)
+            self.assertIn("NOT_VERIFIABLE", extracted)
+            self.assertIn("گزارش تحلیل مکانیکی مقطع بتن", extracted)
 
     def test_unknown_section_and_bad_load_are_rejected(self):
         project = self.project()
