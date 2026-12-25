@@ -114,3 +114,55 @@ def solve_axial_equilibrium(
         f"حل تعادل محوری در {max_iterations} تکرار همگرا نشد؛ "
         f"باقیماندهٔ آخرین تکرار {f_mid:g} N است"
     )
+
+
+
+@dataclass(frozen=True)
+class MomentCurvatureCurve:
+    """منحنی مکانیکی لنگر-انحنا؛ تمام نقاط از قوانین مصالح و بازهٔ کرنش ورودی می‌آیند."""
+    axis: str
+    target_axial_force_N: float
+    curvature_values: tuple
+    points: tuple
+    status: str = "MECHANICS_ONLY_NOT_DESIGN_CAPACITY"
+
+
+def trace_moment_curvature(
+    section,
+    curvatures,
+    *,
+    axis="x",
+    target_axial_force_N=0.0,
+    axial_strain_bounds,
+    reference_x=0.0,
+    reference_y=0.0,
+    force_tolerance_N=1e-6,
+    max_iterations=100,
+    tangent_side="right",
+):
+    """منحنی لنگر-انحنا را در انحناهای انتخابی کاربر و با تعادل نیروی محوری می‌سازد.
+
+    ترتیب نقاط دقیقاً ترتیب ورودی است؛ خروجی ظرفیت، کرنش نهایی یا حکم آیین‌نامه‌ای نیست.
+    """
+    if axis not in ("x", "y"):
+        raise ValueError("محور منحنی باید 'x' یا 'y' باشد")
+    values = tuple(_finite(value, "انحنا") for value in curvatures)
+    if not values:
+        raise ValueError("برای منحنی لنگر-انحنا دست‌کم یک مقدار انحنا لازم است")
+    target = _finite(target_axial_force_N, "نیروی محوری هدف")
+    points = tuple(
+        solve_axial_equilibrium(
+            section,
+            curvature_x=value if axis == "x" else 0.0,
+            curvature_y=value if axis == "y" else 0.0,
+            target_axial_force_N=target,
+            axial_strain_bounds=axial_strain_bounds,
+            reference_x=reference_x,
+            reference_y=reference_y,
+            force_tolerance_N=force_tolerance_N,
+            max_iterations=max_iterations,
+            tangent_side=tangent_side,
+        )
+        for value in values
+    )
+    return MomentCurvatureCurve(axis, target, values, points)

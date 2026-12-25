@@ -56,5 +56,30 @@ class MomentCurvatureEquilibriumTests(unittest.TestCase):
             )
 
 
+    def test_curve_preserves_curvature_order_and_moment_sign(self):
+        from structpin.design.concrete.moment_curvature import trace_moment_curvature
+
+        curve = trace_moment_curvature(
+            self.section, (0.001, 0.0, -0.001),
+            axial_strain_bounds=(-0.001, 0.001),
+        )
+        self.assertEqual(curve.curvature_values, (0.001, 0.0, -0.001))
+        self.assertEqual(curve.axis, "x")
+        self.assertAlmostEqual(curve.points[0].response.moment_x, 100000.0, places=6)
+        self.assertAlmostEqual(curve.points[1].response.moment_x, 0.0, places=6)
+        self.assertAlmostEqual(curve.points[2].response.moment_x, -100000.0, places=6)
+        self.assertEqual(curve.status, "MECHANICS_ONLY_NOT_DESIGN_CAPACITY")
+
+    def test_curve_rejects_unknown_axis_and_empty_curvature_list(self):
+        from structpin.design.concrete.moment_curvature import trace_moment_curvature
+
+        with self.assertRaises(ValueError):
+            trace_moment_curvature(self.section, (0.0,), axis="z",
+                                   axial_strain_bounds=(-0.001, 0.001))
+        with self.assertRaises(ValueError):
+            trace_moment_curvature(self.section, (),
+                                   axial_strain_bounds=(-0.001, 0.001))
+
+
 if __name__ == "__main__":
     unittest.main()
