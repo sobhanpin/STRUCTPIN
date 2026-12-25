@@ -26,6 +26,7 @@ from structpin.services.member_diagrams import governing, plane_series
 from structpin.services.concrete_section_analysis import (
     analyze_concrete_section, concrete_section_report_text,
 )
+from structpin.reporting.concrete_section_pdf import render_concrete_section_pdf
 from structpin.services.member_envelope import member_envelope
 from structpin.services.steel_design import design_member
 from structpin.services.space_project import (
@@ -33,7 +34,7 @@ from structpin.services.space_project import (
 )
 
 PROJECT_FILTER = "پروژهٔ سه‌بعدی STRUCTPIN (*.spj.json);;همه فایل‌ها (*)"
-REPORT_FILTER = "گزارش Markdown (*.md)"
+REPORT_FILTER = "گزارش PDF (*.pdf);;گزارش Markdown (*.md)"
 
 
 def governing_text(plane):
@@ -426,16 +427,23 @@ class MainWindow(QMainWindow):
         )
 
     def _export_concrete_section_report(self, report):
-        default_name = f"{report.section_name}-concrete-section.md"
-        path, _ = QFileDialog.getSaveFileName(
+        default_name = f"{report.section_name}-concrete-section.pdf"
+        path, selected_filter = QFileDialog.getSaveFileName(
             self, "ذخیرهٔ گزارش مقطع بتن", default_name, REPORT_FILTER,
         )
         if not path:
             return
         try:
-            content = concrete_section_report_text(report)
-            with open(path, "w", encoding="utf-8") as handle:
-                handle.write(content)
+            if selected_filter.startswith("گزارش PDF") or path.lower().endswith(".pdf"):
+                if not path.lower().endswith(".pdf"):
+                    path += ".pdf"
+                render_concrete_section_pdf(report, path)
+            else:
+                if not path.lower().endswith(".md"):
+                    path += ".md"
+                content = concrete_section_report_text(report)
+                with open(path, "w", encoding="utf-8") as handle:
+                    handle.write(content)
         except (OSError, TypeError, ValueError) as exc:
             QMessageBox.critical(self, "خطای ذخیرهٔ گزارش مقطع", str(exc))
             return

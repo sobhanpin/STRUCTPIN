@@ -1,9 +1,12 @@
+import os
+import tempfile
 import unittest
 
 from structpin.services.concrete_section_analysis import (
     analyze_concrete_section, concrete_section_report_text,
 )
 from structpin.services.space_project import SpaceProject, SpaceProjectError
+from structpin.reporting.concrete_section_pdf import render_concrete_section_pdf
 
 
 LAW = ((-0.01, -200e6), (0.0, 0.0), (0.01, 200e6))
@@ -52,6 +55,16 @@ class ConcreteSectionAnalysisServiceTests(unittest.TestCase):
         self.assertIn("حساسیت مش", text)
         self.assertIn("NOT_VERIFIABLE", text)
         self.assertIn("هیچ PASS/FAIL", text)
+
+    def test_pdf_report_is_written_and_keeps_design_gate_explicit(self):
+        report = analyze_concrete_section(self.project(reinforced=True), "C1")
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "section.pdf")
+            self.assertEqual(render_concrete_section_pdf(report, path), path)
+            with open(path, "rb") as handle:
+                content = handle.read()
+            self.assertTrue(content.startswith(b"%PDF-"))
+            self.assertIn(b"NOT_VERIFIABLE", content)
 
     def test_unknown_section_and_bad_load_are_rejected(self):
         project = self.project()
