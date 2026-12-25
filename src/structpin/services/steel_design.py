@@ -572,6 +572,12 @@ def design_member(project, member_id, names=None, capacity_source=None, registry
     verdict = NOT_VERIFIABLE
     if rows and all(r.status in (PASS, FAIL) for r in rows):
         verdict = PASS if all(r.status == PASS for r in rows) else FAIL
+    elastic_buckling = None
+    if record is not None and not conflicts:
+        try:
+            elastic_buckling = elastic_buckling_reference(project, member_id).as_dict()
+        except SpaceProjectError as exc:
+            reasons.append(f"مرجع کمانش محاسبه نشد: {exc}")
     return DesignReport(
         member=member_id,
         complete=env.complete and record is not None and not conflicts,
@@ -582,8 +588,7 @@ def design_member(project, member_id, names=None, capacity_source=None, registry
         demand=demand,
         rows=tuple(rows),
         slenderness=slenderness(project, member_id),
-        elastic_buckling=(elastic_buckling_reference(project, member_id).as_dict()
-                          if record is not None and not conflicts else None),
+        elastic_buckling=elastic_buckling,
         nominal_axial_stress=(nominal_axial_stress_reference(project, member_id, demand)
                               if record is not None and not conflicts else None),
         nominal_shear_stress=(nominal_shear_stress_reference(project, member_id, demand)
