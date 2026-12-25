@@ -323,6 +323,7 @@ class DesignReport:
     nominal_axial_stress: object = None  # تنش میانگین N/A؛ مرجع مکانیکی، نه کنترل مقاومت
     nominal_shear_stress: object = None  # میانگین V/A روی سطح ناخالص؛ نه توزیع یا ظرفیت برش
     nominal_flexural_stress: object = None  # M/S با مدول ورودی کاربر؛ مرجع مکانیکی غیرآیین‌نامه‌ای
+    correlated_force_states: tuple = ()     # بردار نیروهای هم‌زمان در هر ایستگاه؛ بدون فرمول اندرکنش
 
 
 def nominal_axial_stress_reference(project, member_id, demand):
@@ -469,6 +470,7 @@ def design_member(project, member_id, names=None, capacity_source=None, registry
                               if record is not None and not conflicts else None),
         nominal_flexural_stress=(nominal_flexural_stress_reference(project, member_id, demand)
                                  if record is not None and not conflicts else None),
+        correlated_force_states=env.force_states if env.complete else (),
     )
 
 
@@ -494,6 +496,22 @@ def steel_member_report_text(report, issues_text=""):
             f"| {row.title} | {demand} | {row.demand_unit} | {case} | "
             f"{capacity} | {row.status} | {row.reason} |"
         )
+    if report.correlated_force_states:
+        lines.extend([
+            "",
+            "## بردار نیروهای هم‌زمان در ایستگاه‌ها (بدون کنترل اندرکنش)",
+            "",
+            "| نتیجه | x (m) | حد | N (N) | Vy (N) | Vz (N) | T (N·m) | My (N·m) | Mz (N·m) |",
+            "|---|---:|---|---:|---:|---:|---:|---:|---:|",
+        ])
+        for state in report.correlated_force_states:
+            lines.append(
+                f"| {state['result']} | {state['x']:.9g} | {state['side']} | "
+                f"{state['N']:.9g} | {state['Vy']:.9g} | {state['Vz']:.9g} | "
+                f"{state['T']:.9g} | {state['My']:.9g} | {state['Mz']:.9g} |"
+            )
+        lines.append("- مؤلفه‌ها از یک نتیجهٔ تحلیل و یک ایستگاه‌اند؛ بیشینه‌های مستقل با هم ترکیب نشده‌اند. "
+                     "هیچ رابطهٔ اندرکنش یا ظرفیت آیین‌نامه‌ای از این جدول استنتاج نمی‌شود.")
     if report.nominal_axial_stress is not None:
         axial = report.nominal_axial_stress
         lines.extend([

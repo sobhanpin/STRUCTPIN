@@ -28,6 +28,7 @@ class EnvelopeResult:
     not_verified: tuple          # ((name, status), ...) نتایجی که verified نبودند
     values: dict                 # کلیدها: N_max, N_min, Vy/Vz max، M max ... هر کدام با name و x
     checks: tuple                # ((code, title, status, reason), ...)
+    force_states: tuple = ()     # نیروهای هم‌زمان N/Vy/Vz/T/My/Mz در هر ایستگاه و همان نتیجه
 
 
 def _entry(value, name, x, side):
@@ -47,6 +48,7 @@ def member_envelope(project, member_id, names=None):
         return EnvelopeResult(member_id, False, not_verified, {}, checks)
 
     best = {}
+    force_states = []
 
     def consider(key, value, name, x, side, signed):
         candidate = value if signed else abs(value)
@@ -56,6 +58,18 @@ def member_envelope(project, member_id, names=None):
 
     for name in names:
         d = project.member_diagram(name, member_id, n_points=24)
+        for st in d["stations"]:
+            force_states.append({
+                "result": name,
+                "x": st["x"],
+                "side": st["side"],
+                "N": st["N"],
+                "Vy": st["Vy"],
+                "Vz": st["Vz"],
+                "T": st["T"],
+                "My": st["My"],
+                "Mz": st["Mz"],
+            })
         for st in d["stations"]:
             consider("N_max", st["N"], name, st["x"], st["side"], signed=True)
             consider("N_min", -st["N"], name, st["x"], st["side"], signed=True)
@@ -70,4 +84,4 @@ def member_envelope(project, member_id, names=None):
         values[key] = {k: v for k, v in entry.items() if k != "_cmp"}
     if "N_min" in values:
         values["N_min"]["value"] = -values["N_min"]["value"]
-    return EnvelopeResult(member_id, True, (), values, checks)
+    return EnvelopeResult(member_id, True, (), values, checks, tuple(force_states))

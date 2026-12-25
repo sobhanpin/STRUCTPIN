@@ -386,3 +386,38 @@ class CapacityAndVerdictTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+class CorrelatedMemberForceStateTest(unittest.TestCase):
+
+    def test_design_report_preserves_synchronized_six_component_station_states(self):
+        project = cantilever()
+        record(project)
+        project.analyze()
+        report = design_member(project, "M1", names=("LC",))
+
+        self.assertTrue(report.correlated_force_states)
+        state = next(
+            row for row in report.correlated_force_states
+            if row["result"] == "LC" and row["x"] == 0.0 and row["side"] == "left"
+        )
+        self.assertEqual(
+            set(state),
+            {"result", "x", "side", "N", "Vy", "Vz", "T", "My", "Mz"},
+        )
+        diagram = project.member_diagram("LC", "M1", n_points=24)
+        matching = next(
+            row for row in diagram["stations"]
+            if row["x"] == state["x"] and row["side"] == state["side"]
+        )
+        for component in ("N", "Vy", "Vz", "T", "My", "Mz"):
+            self.assertAlmostEqual(state[component], matching[component])
+        self.assertIn("بردار نیروهای هم‌زمان", steel_member_report_text(report))
+        self.assertIn("بدون کنترل اندرکنش", steel_member_report_text(report))
+
+    def test_incomplete_analysis_never_exposes_correlated_force_states(self):
+        project = cantilever()
+        record(project)
+        report = design_member(project, "M1")
+        self.assertEqual(report.correlated_force_states, ())
