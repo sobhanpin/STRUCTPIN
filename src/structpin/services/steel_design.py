@@ -150,6 +150,94 @@ def slenderness(project, member_id):
 
 
 @dataclass(frozen=True)
+class ElasticBucklingAxisReference:
+    """بار بحرانی ایده‌آل اویلر؛ مرجع مکانیکی، نه مقاومت طراحی آیین‌نامه‌ای."""
+    axis: str
+    inertia_m4: float
+    effective_length_m: float
+    radius_of_gyration_m: float
+    slenderness: float
+    ideal_critical_load_N: float
+
+
+@dataclass(frozen=True)
+class ElasticBucklingReference:
+    """خروجی تشخیصی اویلر با طول مؤثر صریح کاربر؛ فاقد ضرایب مقاومت و کنترل آیین‌نامه‌ای."""
+    member_id: str
+    elastic_modulus_Pa: float
+    axes: tuple
+    status: str = "MECHANICS_ONLY_NOT_DESIGN_CAPACITY"
+    design_capacity_N: object = None
+    limitations: tuple = (
+        "مدل کمانش الاستیک ایده‌آل اویلر است و مقاومت طراحی محسوب نمی‌شود",
+        "ناخطی‌شدن مصالح، تنش پسماند، نقص اولیه و کمانش موضعی در آن لحاظ نشده‌اند",
+        "طول مؤثر ورودی کاربر است؛ ضریب طول مؤثر یا شرایط تکیه‌گاهی حدس زده نمی‌شود",
+        "ضریب مقاومت، حد مجاز و حکم PASS/FAIL آیین‌نامه‌ای اعمال نشده است",
+    )
+
+    def as_dict(self):
+        return {
+            "member_id": self.member_id,
+            "elastic_modulus_Pa": self.elastic_modulus_Pa,
+            "status": self.status,
+            "design_capacity_N": self.design_capacity_N,
+            "axes": [
+                {
+                    "axis": axis.axis,
+                    "inertia_m4": axis.inertia_m4,
+                    "effective_length_m": axis.effective_length_m,
+                    "radius_of_gyration_m": axis.radius_of_gyration_m,
+                    "slenderness": axis.slenderness,
+                    "ideal_critical_load_N": axis.ideal_critical_load_N,
+                }
+                for axis in self.axes
+            ],
+            "limitations": list(self.limitations),
+        }
+
+
+def elastic_buckling_reference(project, member_id):
+    """مرجع مکانیکی Pcr=π²EI/L_eff² برای دو محور؛ هرگز ظرفیت طراحی تولید نمی‌کند.
+
+    E، I و L_eff از ورودی‌های صریح پروژه خوانده می‌شوند. خروجی برای مقایسهٔ تحلیلی/آموزشی است؛
+    تمام کنترل‌های طراحی همچنان از مسیر منبع رسمی Verified و دروازهٔ ظرفیت عبور می‌کنند.
+    """
+    if member_id not in project.members:
+        raise SpaceProjectError(f"عضو {member_id!r} در مدل نیست")
+    record = project.steel_members.get(member_id)
+    if record is None:
+        raise SpaceProjectError(f"رکورد فولاد برای عضو {member_id!r} تعریف نشده است")
+    errors = [issue for issue in project.steel_member_issues()
+              if issue.obj == member_id and issue.severity == "error"]
+    if errors:
+        raise SpaceProjectError("رکورد فولاد معتبر نیست: " + "؛ ".join(issue.message for issue in errors))
+    material = project.materials[record["material"]]
+    section = project.sections[record["section"]]
+    elastic_modulus = material["E"]
+    if not (isinstance(elastic_modulus, (int, float)) and math.isfinite(elastic_modulus)
+            and elastic_modulus > 0.0):
+        raise SpaceProjectError("مدول الاستیسیتهٔ مصالح باید متناهی و مثبت باشد")
+    axes = []
+    for axis, inertia_name, length_name in (
+        ("y", "Iy", "effective_length_y"), ("z", "Iz", "effective_length_z")
+    ):
+        inertia = section[inertia_name]
+        effective_length = record[length_name]
+        if not (math.isfinite(inertia) and inertia > 0.0
+                and math.isfinite(effective_length) and effective_length > 0.0):
+            raise SpaceProjectError(f"خواص مقطع یا طول مؤثر حول محور {axis} معتبر نیست")
+        radius = math.sqrt(inertia / section["A"])
+        slenderness_value = effective_length / radius
+        critical = math.pi ** 2 * elastic_modulus * inertia / effective_length ** 2
+        if not (math.isfinite(critical) and critical > 0.0):
+            raise SpaceProjectError(f"بار بحرانی ایده‌آل حول محور {axis} قابل محاسبه نیست")
+        axes.append(ElasticBucklingAxisReference(
+            axis, inertia, effective_length, radius, slenderness_value, critical
+        ))
+    return ElasticBucklingReference(member_id, float(elastic_modulus), tuple(axes))
+
+
+@dataclass(frozen=True)
 class DesignReport:
     member: str
     complete: bool
