@@ -221,3 +221,16 @@
   - https://www.aisc.org/news/aisc-releases-new-version-of-specification-for-structural-steel-buildings-ansiaisc-360-22/
   - https://www.aisc.org/news/drafts-of-aisc-360-and-aisc-341-now-available-for-public-review/
 - تصمیم گیت: این بررسی فقط هویت نسخه‌ها و وجود errata را تأیید می‌کند؛ باینری کامل 360-22، errata سپتامبر 2026، هش SHA-256 و تطبیق بندبه‌بند هنوز موجود نیستند. 360-22، 341-22 و 358-22 در STRUCTPIN همچنان NOT_VERIFIABLE می‌مانند؛ هیچ ظرفیت یا PASS/FAIL فعال نمی‌شود.
+
+
+### به‌روزرسانی ممیزی منبع AISC/RCSC — ۲۰۲۶-۱۲-۲۶
+- بازبینی مجدد صفحهٔ رسمی AISC در تاریخ ۲۰۲۶/۱۲/۲۶ تأیید کرد که AISC 360-22 همچنان در صفحهٔ Current Standards عرضه می‌شود و دانلود PDF استانداردهای جاری برای عموم رایگان است. صفحهٔ اختصاصی AISC 360 نیز استاندارد را برای طراحی عمومی سازه‌های فولادی معرفی می‌کند.
+- صفحهٔ رسمی Revisions and Errata همچنان دو مدخل اصلاحیه برای AISC 360-22 فهرست می‌کند: January 2025 و September 2026. فایل January 2025 در نتایج رسمی قابل مشاهده است؛ PDF مربوط به September 2026 و دامنهٔ اصلاحات آن هنوز دریافت، هش‌گذاری و تطبیق نشده است. بنابراین تا زمان دریافت فایل دوم، حتی مجموعهٔ اصلاحیه‌ها کامل نیست.
+- صفحهٔ جاری AISC اکنون صریحاً **2025 RCSC Specification for Structural Joints Using High-Strength Bolts** را عرضه می‌کند؛ این سند باید برای مسیر طراحی پیچ‌ها به‌عنوان منبع مستقل و نسخه‌دار ارزیابی شود، نه اینکه مفاد آن با فرض‌های قدیمی RCSC 2020 مخلوط شود. هویت و نسخهٔ جاری در سطح صفحه تأیید شده، اما باینری/هش و بندهای لازم هنوز در workspace تطبیق نشده‌اند.
+- اطلاعیهٔ رسمی ۱۱ سپتامبر ۲۰۲۶ دربارهٔ پیش‌نویس‌های AISC 360/341 می‌گوید نسخه‌های نهایی بعدی برای نیمهٔ اول ۲۰۲۷ پیش‌بینی می‌شوند؛ پیش‌نویس‌ها همچنان مرجع فعال طراحی نیستند.
+- منابع رسمی بازبینی‌شده:
+  - https://www.aisc.org/aisc/publications/current-standards/
+  - https://www.aisc.org/aisc/publications/revisions-and-errata/
+  - https://www.aisc.org/aisc/publications/current-standards/aisc-360
+  - https://www.aisc.org/news/drafts-of-aisc-360-and-aisc-341-now-available-for-public-review/
+- **وضعیت رجیستری تغییر نمی‌کند:** AISC 360-22 و RCSC 2025 نامزدهای رسمی‌اند اما هنوز Verified نیستند؛ دریافت PDF کامل، SHA-256، بررسی همهٔ اصلاحیه‌ها، ثبت ارجاع بند/صفحه و بازبینی مستقل لازم است. هیچ ظرفیت یا ضریب طراحی به‌خاطر این به‌روزرسانی فعال نشده است.
