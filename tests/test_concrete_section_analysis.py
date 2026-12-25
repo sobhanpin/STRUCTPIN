@@ -52,6 +52,19 @@ class ConcreteSectionAnalysisServiceTests(unittest.TestCase):
         self.assertIsNotNone(report.fiber_envelope)
         self.assertGreater(report.fiber_envelope.maximum_absolute_strain, 0.0)
 
+    def test_service_can_trace_user_requested_moment_curvature_curve(self):
+        report = analyze_concrete_section(
+            self.project(reinforced=True),
+            "C1",
+            moment_curvatures=(0.0, 0.0005, -0.0005),
+            moment_curvature_axis="x",
+            subdivisions=2,
+        )
+        self.assertIsNotNone(report.moment_curvature)
+        self.assertEqual(report.moment_curvature.curvature_values, (0.0, 0.0005, -0.0005))
+        self.assertEqual(report.moment_curvature.axis, "x")
+        self.assertEqual(report.moment_curvature.status, "MECHANICS_ONLY_NOT_DESIGN_CAPACITY")
+
     def test_markdown_report_contains_mechanics_mesh_and_governance_limits(self):
         report = analyze_concrete_section(self.project(reinforced=True), "C1")
         text = concrete_section_report_text(report)

@@ -12,6 +12,7 @@ from structpin.design.concrete import (
     neutral_axis_from_strain_plane,
     polygon_to_fiber_section,
     solve_section_equilibrium,
+    trace_moment_curvature,
 )
 from structpin.services.space_project import SpaceProjectError
 from structpin.units import REGISTRY
@@ -87,6 +88,8 @@ class ConcreteSectionAnalysisReport:
     mesh_convergence: object
     limit_states: tuple
     fiber_envelope: object = None
+    moment_curvature: object = None
+    moment_curvature_error: str = ""
     status: str = "MECHANICS_ONLY_NOT_DESIGN_CAPACITY"
     capacity_status: str = "NOT_VERIFIABLE"
     reasons: tuple = (
@@ -107,6 +110,8 @@ def analyze_concrete_section(
     force_tolerance_N=1e-3,
     moment_tolerance_Nm=1e-3,
     max_iterations=50,
+    moment_curvatures=None,
+    moment_curvature_axis="x",
 ):
     """Run polygon mesh, load-controlled equilibrium and mesh-sensitivity checks."""
     try:
@@ -152,6 +157,26 @@ def analyze_concrete_section(
         )
     except (KeyError, TypeError, ValueError, OverflowError) as exc:
         raise SpaceProjectError(f"تحلیل مکانیکی مقطع بتن {section_name!r} ناموفق بود: {exc}") from exc
+    moment_curve = None
+    moment_curve_error = ""
+    if moment_curvatures is not None:
+        try:
+            laws = (concrete_law,) if steel_law is None else (concrete_law, steel_law)
+            lower_strain = max(law.points[0][0] for law in laws)
+            upper_strain = min(law.points[-1][0] for law in laws)
+            if not lower_strain < upper_strain:
+                raise ValueError("بازهٔ مشترک کرنش قوانین بتن و فولاد وجود ندارد")
+            moment_curve = trace_moment_curvature(
+                fiber_section,
+                tuple(moment_curvatures),
+                axis=moment_curvature_axis,
+                target_axial_force_N=target_axial_force_N,
+                axial_strain_bounds=(lower_strain, upper_strain),
+                force_tolerance_N=force_tolerance_N,
+                max_iterations=max_iterations,
+            )
+        except (TypeError, ValueError, OverflowError) as exc:
+            moment_curve_error = str(exc)
     return ConcreteSectionAnalysisReport(
         section_name=section_name,
         geometry=geometry,
@@ -160,6 +185,8 @@ def analyze_concrete_section(
         mesh_convergence=convergence,
         limit_states=tuple(ConcreteLimitStateStatus(*item) for item in CONCRETE_LIMIT_STATES),
         fiber_envelope=fiber_stress_envelope(solution.response),
+        moment_curvature=moment_curve,
+        moment_curvature_error=moment_curve_error,
     )
 
 
@@ -236,6 +263,27 @@ def concrete_section_report_text(report):
             f"- بیشینه قدرمطلق کرنش نمونه‌برداری‌شده: {envelope.maximum_absolute_strain:.9g}",
             "- این پوش فقط پاسخ نقاط انتگرال‌گیری با قوانین ورودی کاربر است؛ تنش سطحی پیوسته یا حد مقاومت آیین‌نامه‌ای نیست.",
         ))
+    if report.moment_curvature is not None:
+        curve = report.moment_curvature
+        lines.extend((
+            "",
+            f"## منحنی لنگر–انحنا (محور {curve.axis}؛ مکانیکی)",
+            "",
+            f"- نیروی محوری ثابت هدف: {REGISTRY.convert(curve.target_axial_force_N, 'N', 'kN'):.9g} kN",
+            "| انحنا (1/m) | ε0 | N (kN) | Mx (kN·m) | My (kN·m) | تکرار |",
+            "|---:|---:|---:|---:|---:|---:|",
+        ))
+        for curvature, point in zip(curve.curvature_values, curve.points):
+            lines.append(
+                f"| {curvature:.9g} | {point.axial_strain:.9g} | "
+                f"{REGISTRY.convert(point.response.axial_force, 'N', 'kN'):.9g} | "
+                f"{REGISTRY.convert(point.response.moment_x, 'N.m', 'kN.m'):.9g} | "
+                f"{REGISTRY.convert(point.response.moment_y, 'N.m', 'kN.m'):.9g} | "
+                f"{point.iterations} |"
+            )
+        lines.append("- منحنی فقط در بازهٔ مشترک قوانین مصالح ورودی محاسبه شده و ظرفیت نهایی یا نقطهٔ شکست نیست.")
+    elif report.moment_curvature_error:
+        lines.extend(("", "## منحنی لنگر–انحنا", "", f"- محاسبه نشد: {report.moment_curvature_error}"))
     lines.extend((
         "",
         "## حساسیت مش",

@@ -829,6 +829,13 @@ class ConcretePanel(QWidget):
         self.subdivisions = QSpinBox()
         self.subdivisions.setRange(0, 6)
         self.subdivisions.setValue(2)
+        self.moment_curvatures = QLineEdit()
+        self.moment_curvatures.setPlaceholderText("اختیاری؛ فهرست انحناها با کاما، واحد 1/m")
+        self.moment_curvature_axis = QComboBox()
+        self.moment_curvature_axis.addItem("x", "x")
+        self.moment_curvature_axis.addItem("y", "y")
+        load_form.addRow("انحناهای منحنی لنگر–انحنا (1/m)", self.moment_curvatures)
+        load_form.addRow("محور منحنی", self.moment_curvature_axis)
         load_form.addRow("N هدف (N)", self.axial)
         load_form.addRow("Mx هدف (N·m)", self.moment_x)
         load_form.addRow("My هدف (N·m)", self.moment_y)
@@ -959,12 +966,25 @@ class ConcretePanel(QWidget):
         if not name:
             self.report.setText("ابتدا یک مقطع را ذخیره کنید.")
             return
-        self.analyzeSection.emit(name, {
+        options = {
             "target_axial_force_N": self.axial.value(),
             "target_moment_x_Nm": self.moment_x.value(),
             "target_moment_y_Nm": self.moment_y.value(),
             "subdivisions": self.subdivisions.value(),
-        })
+        }
+        raw_curvatures = self.moment_curvatures.text().strip()
+        if raw_curvatures:
+            try:
+                curvatures = tuple(float(item.strip()) for item in raw_curvatures.split(","))
+            except ValueError:
+                self.report.setText("فهرست انحناها باید فقط شامل اعداد معتبر جداشده با کاما باشد.")
+                return
+            if not curvatures:
+                self.report.setText("برای منحنی لنگر–انحنا دست‌کم یک انحنا وارد کنید.")
+                return
+            options["moment_curvatures"] = curvatures
+            options["moment_curvature_axis"] = self.moment_curvature_axis.currentData()
+        self.analyzeSection.emit(name, options)
 
     def show_report(self, report):
         solution = report.solution
@@ -1004,6 +1024,11 @@ class ConcretePanel(QWidget):
             f"حساسیت مش: خطای نسبی آخرین ریزسازی = {error:.6g}; "
             f"عبور از تلورانس = {'بله' if mesh.converged else 'خیر'}"
         )
+        if report.moment_curvature is not None:
+            curve = report.moment_curvature
+            lines.append(f"منحنی لنگر–انحنا ({curve.axis}): {len(curve.points)} نقطه؛ مکانیکی، نه ظرفیت نهایی.")
+        elif report.moment_curvature_error:
+            lines.append(f"منحنی لنگر–انحنا محاسبه نشد: {report.moment_curvature_error}")
         lines.extend(f"{item.title}: {item.status}" for item in report.limit_states)
         self.report.setText("\n".join(lines))
 

@@ -66,6 +66,21 @@ class ConcreteGuiTest(unittest.TestCase):
         self.assertIn("MPa", self.panel.report.text())
         self.assertTrue(self.panel.export_report_button.isEnabled())
 
+    def test_concrete_panel_accepts_optional_curvature_series(self):
+        self.window._save_concrete_section("C1", {
+            "vertices": SQUARE,
+            "bars": (),
+            "concrete_law": LAW,
+            "steel_law": None,
+        })
+        captured = []
+        self.panel.analyzeSection.connect(lambda _name, options: captured.append(options))
+        self.panel.moment_curvatures.setText("0, 0.0005, -0.0005")
+        self.panel.moment_curvature_axis.setCurrentText("y")
+        self.panel._on_analyze()
+        self.assertEqual(captured[0]["moment_curvatures"], (0.0, 0.0005, -0.0005))
+        self.assertEqual(captured[0]["moment_curvature_axis"], "y")
+
     def test_unsaved_section_edits_block_analysis(self):
         self.panel.name.setText("Unsaved")
         self.assertTrue(self.panel.form_dirty)
