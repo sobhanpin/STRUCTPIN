@@ -64,6 +64,9 @@ class ConcreteSectionAnalysisServiceTests(unittest.TestCase):
         self.assertEqual(report.moment_curvature.curvature_values, (0.0, 0.0005, -0.0005))
         self.assertEqual(report.moment_curvature.axis, "x")
         self.assertEqual(report.moment_curvature.status, "MECHANICS_ONLY_NOT_DESIGN_CAPACITY")
+        output = concrete_section_report_text(report)
+        self.assertIn("منحنی لنگر–انحنا", output)
+        self.assertIn("Mx (kN·m)", output)
 
     def test_markdown_report_contains_mechanics_mesh_and_governance_limits(self):
         report = analyze_concrete_section(self.project(reinforced=True), "C1")
