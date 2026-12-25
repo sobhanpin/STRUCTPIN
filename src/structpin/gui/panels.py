@@ -742,6 +742,12 @@ class SteelPanel(QWidget):
             for axis, v in report.slenderness.items():
                 lines.append(f"• نسبت لاغری محور {axis}: L_eff/r = {v['slenderness']:.6g} "
                              f"(r = {v['radius_of_gyration_m']:.6g} m؛ حد مجاز: NOT_VERIFIABLE)")
+        axial = getattr(report, "nominal_axial_stress", None)
+        if axial:
+            lines.append(
+                f"• تنش میانگین محوری: کشش {axial.tensile_stress_Pa / 1e6:.6g} MPa؛ "
+                f"فشار {axial.compressive_stress_Pa / 1e6:.6g} MPa (N/A؛ ظرفیت طراحی نیست)"
+            )
         buckling = getattr(report, "elastic_buckling", None)
         if buckling:
             for axis in buckling["axes"]:

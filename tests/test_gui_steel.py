@@ -92,6 +92,7 @@ class SteelGuiTest(unittest.TestCase):
         flexure = next(r for r in rows if r[0].startswith("خمش: حالت حدی لنگر (صفحهٔ xz)"))
         self.assertAlmostEqual(float(flexure[1]), 3000.0, delta=1e-3)
         self.assertIn("NOT_VERIFIABLE", self.w.steel_panel.verdict.text())
+        self.assertIn("تنش میانگین محوری", self.w.steel_panel.reasons.text())
         self.assertIn("هیچ حکم PASS یا FAIL", self.w.steel_panel.verdict.text())
 
     def test_refused_record_shows_a_message_and_is_not_saved(self):

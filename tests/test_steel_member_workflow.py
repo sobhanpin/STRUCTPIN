@@ -136,6 +136,20 @@ class AnalyticDemandTest(unittest.TestCase):
         self.assertAlmostEqual(rep.demand["tension"][0], 0.0, delta=1e-6)
         self.assertEqual(rep.demand["moment_xz"][1], "LC")
 
+    def test_nominal_axial_stress_is_reported_as_mechanics_not_capacity(self):
+        p = cantilever()
+        p.add_load_case("AXIAL")
+        p.add_nodal_load("AXIAL", "B", fx=-500.0)
+        record(p)
+        p.analyze()
+        rep = design_member(p, "M1", names=("AXIAL",))
+        self.assertIsNotNone(rep.nominal_axial_stress)
+        self.assertAlmostEqual(rep.nominal_axial_stress.area_m2, 0.01)
+        self.assertAlmostEqual(rep.nominal_axial_stress.compressive_force_N, 500.0, delta=1e-6)
+        self.assertAlmostEqual(rep.nominal_axial_stress.compressive_stress_Pa, 50000.0, delta=1e-6)
+        self.assertEqual(rep.nominal_axial_stress.status, "MECHANICS_ONLY_NOT_DESIGN_CAPACITY")
+        self.assertEqual(rep.verdict, NOT_VERIFIABLE)
+
     def test_compression_case_produces_compression_demand_not_tension(self):
         p = SpaceProject("axial")
         p.add_material("S", E=200e9, nu=0.3)

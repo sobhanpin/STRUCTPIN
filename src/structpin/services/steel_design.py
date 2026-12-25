@@ -260,6 +260,21 @@ def elastic_buckling_reference(project, member_id):
 
 
 @dataclass(frozen=True)
+class NominalAxialStressReference:
+    """میانگین تنش محوری N/A؛ مرجع مکانیکی بدون تمرکز تنش یا ظرفیت طراحی."""
+    tensile_force_N: float
+    compressive_force_N: float
+    tensile_stress_Pa: float
+    compressive_stress_Pa: float
+    area_m2: float
+    status: str = "MECHANICS_ONLY_NOT_DESIGN_CAPACITY"
+    limitations: tuple = (
+        "تنش میانگین N/A است و توزیع تنش خمشی یا تمرکز تنش را شامل نمی‌شود",
+        "هیچ حد تسلیم، ضریب مقاومت یا حکم PASS/FAIL اعمال نشده است",
+    )
+
+
+@dataclass(frozen=True)
 class DesignReport:
     member: str
     complete: bool
@@ -271,6 +286,30 @@ class DesignReport:
     rows: tuple                 # CheckRow ها
     slenderness: object = None  # ابعاد هندسی مشتق‌شده؛ حد مجاز NOT_VERIFIABLE است
     elastic_buckling: object = None  # مرجع اویلر مکانیکی؛ هرگز ظرفیت طراحی نیست
+    nominal_axial_stress: object = None  # تنش میانگین N/A؛ مرجع مکانیکی، نه کنترل مقاومت
+
+
+def nominal_axial_stress_reference(project, member_id, demand):
+    """تنش میانگین محوری از N/A، بدون تفسیر ظرفیت یا مقاومت."""
+    record = project.steel_members.get(member_id)
+    if record is None or not demand:
+        return None
+    member = project.members[member_id]
+    if record["section"] != member["section"]:
+        return None
+    section = project.sections.get(record["section"])
+    if section is None:
+        return None
+    area = _finite_positive_calculation(section.get("A"), "مساحت مقطع برای تنش محوری")
+    tensile = _finite_number(demand.get("tension", (0.0, None, None, None))[0], "نیروی کششی")
+    compressive = _finite_number(demand.get("compression", (0.0, None, None, None))[0], "نیروی فشاری")
+    if tensile < 0.0 or compressive < 0.0:
+        raise SpaceProjectError("تقاضای محوری برای تنش میانگین باید نامنفی باشد")
+    tensile_stress = _finite_number(tensile / area, "تنش میانگین کششی")
+    compressive_stress = _finite_number(compressive / area, "تنش میانگین فشاری")
+    return NominalAxialStressReference(
+        tensile, compressive, tensile_stress, compressive_stress, area,
+    )
 
 
 def design_member(project, member_id, names=None, capacity_source=None, registry=None,
@@ -335,6 +374,8 @@ def design_member(project, member_id, names=None, capacity_source=None, registry
         slenderness=slenderness(project, member_id),
         elastic_buckling=(elastic_buckling_reference(project, member_id).as_dict()
                           if record is not None and not conflicts else None),
+        nominal_axial_stress=(nominal_axial_stress_reference(project, member_id, demand)
+                              if record is not None and not conflicts else None),
     )
 
 
@@ -360,6 +401,17 @@ def steel_member_report_text(report, issues_text=""):
             f"| {row.title} | {demand} | {row.demand_unit} | {case} | "
             f"{capacity} | {row.status} | {row.reason} |"
         )
+    if report.nominal_axial_stress is not None:
+        axial = report.nominal_axial_stress
+        lines.extend([
+            "",
+            "## تنش میانگین محوری (مرجع مکانیکی)",
+            "",
+            f"- سطح مقطع: {axial.area_m2:.9g} m²",
+            f"- تنش میانگین کششی N/A: {axial.tensile_stress_Pa:.9g} Pa",
+            f"- تنش میانگین فشاری N/A: {axial.compressive_stress_Pa:.9g} Pa",
+            "- این مقادیر تنش میانگین‌اند؛ ظرفیت یا کنترل مقاومت نیستند.",
+        ])
     lines.extend(["", "## نسبت لاغری"])
     for axis, value in (report.slenderness or {}).items():
         lines.append(
