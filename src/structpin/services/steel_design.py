@@ -324,6 +324,7 @@ class DesignReport:
     nominal_shear_stress: object = None  # میانگین V/A روی سطح ناخالص؛ نه توزیع یا ظرفیت برش
     nominal_flexural_stress: object = None  # M/S با مدول ورودی کاربر؛ مرجع مکانیکی غیرآیین‌نامه‌ای
     correlated_force_states: tuple = ()     # بردار نیروهای هم‌زمان در هر ایستگاه؛ بدون فرمول اندرکنش
+    correlated_mechanics_states: tuple = ()  # مراجع تنش مکانیکی هم‌زمان در هر ایستگاه
 
 
 def nominal_axial_stress_reference(project, member_id, demand):
@@ -402,6 +403,59 @@ def nominal_flexural_stress_reference(project, member_id, demand):
     )
 
 
+def correlated_mechanics_reference(project, member_id, force_states):
+    """Same-station elastic stress references; not a code interaction or capacity check."""
+    record = project.steel_members.get(member_id)
+    if record is None or not force_states:
+        return ()
+    member = project.members[member_id]
+    if record["section"] != member["section"]:
+        return ()
+    section = project.sections.get(record["section"))
+    if section is None:
+        return ()
+    area = _finite_positive_calculation(section.get("A"), "مساحت مقطع برای مرجع تنش هم‌زمان")
+    torsion_constant = _finite_positive_calculation(section.get("J"), "ثابت پیچشی مقطع")
+    material = project.materials.get(record["material"])
+    if material is None:
+        raise SpaceProjectError("مصالح عضو برای مرجع پیچش موجود نیست")
+    elastic_modulus = _finite_positive_calculation(material.get("E"), "مدول الاستیسیته برای پیچش")
+    poisson = _finite_number(material.get("nu"), "ضریب پواسون برای پیچش")
+    if poisson <= -1.0:
+        raise SpaceProjectError("ضریب پواسون برای محاسبهٔ مدول برشی باید بزرگ‌تر از ۱- باشد")
+    shear_modulus = _finite_positive_calculation(
+        elastic_modulus / (2.0 * (1.0 + poisson)), "مدول برشی الاستیک"
+    )
+    sy = record.get("section_modulus_y")
+    sz = record.get("section_modulus_z")
+    sy = None if sy is None else _finite_positive_calculation(sy, "مدول مقطع حول y")
+    sz = None if sz is None else _finite_positive_calculation(sz, "مدول مقطع حول z")
+    output = []
+    for state in force_states:
+        values = {key: _finite_number(state[key], f"نیروی هم‌زمان {key}")
+                  for key in ("N", "Vy", "Vz", "T", "My", "Mz")}
+        axial = _finite_number(abs(values["N"]) / area, "تنش محوری هم‌زمان")
+        flex_y = None if sy is None else _finite_number(abs(values["My"]) / sy, "تنش خمشی هم‌زمان حول y")
+        flex_z = None if sz is None else _finite_number(abs(values["Mz"]) / sz, "تنش خمشی هم‌زمان حول z")
+        normal_bound = None
+        if flex_y is not None and flex_z is not None:
+            normal_bound = _finite_number(axial + flex_y + flex_z, "کران بالای تنش نرمال هم‌زمان")
+        shear = _finite_number(math.hypot(values["Vy"], values["Vz"]) / area,
+                               "تنش برشی میانگین هم‌زمان")
+        twist_rate = _finite_number(values["T"] / (shear_modulus * torsion_constant),
+                                    "نرخ پیچش الاستیک موضعی")
+        output.append({
+            "result": state["result"], "x": _finite_number(state["x"], "ایستگاه عضو"),
+            "side": state["side"], "axial_average_Pa": axial,
+            "flexural_y_abs_Pa": flex_y, "flexural_z_abs_Pa": flex_z,
+            "normal_abs_upper_bound_Pa": normal_bound,
+            "average_resultant_shear_Pa": shear, "twist_rate_rad_per_m": twist_rate,
+            "shear_modulus_Pa": shear_modulus, "torsion_constant_m4": torsion_constant,
+            "status": "MECHANICS_ONLY_NOT_DESIGN_CAPACITY",
+        })
+    return tuple(output)
+
+
 def design_member(project, member_id, names=None, capacity_source=None, registry=None,
                   code_id=None, edition_id=None):
     """گزارش تقاضا-ظرفیت عضو.
@@ -471,6 +525,8 @@ def design_member(project, member_id, names=None, capacity_source=None, registry
         nominal_flexural_stress=(nominal_flexural_stress_reference(project, member_id, demand)
                                  if record is not None and not conflicts else None),
         correlated_force_states=env.force_states if env.complete else (),
+        correlated_mechanics_states=(correlated_mechanics_reference(project, member_id, env.force_states)
+                                     if env.complete and record is not None and not conflicts else ()),
     )
 
 
@@ -533,6 +589,28 @@ def steel_member_report_text(report, issues_text=""):
             f"- صفحهٔ xz، V/A: {REGISTRY.convert(shear.average_shear_xz_Pa, 'Pa', 'MPa'):.9g} MPa",
             "- این مقدار میانگین روی سطح ناخالص است؛ توزیع واقعی برش جان/بال یا ظرفیت برشی نیست.",
         ])
+    if report.correlated_mechanics_states:
+        lines.extend([
+            "",
+            "## مراجع تنش مکانیکی از نیروهای هم‌زمان هر ایستگاه",
+            "",
+            "| نتیجه | x (m) | حد | N/A (MPa) | \\|My\\|/Sy (MPa) | \\|Mz\\|/Sz (MPa) | کران بالای تنش نرمال (MPa) | برش میانگین برآیند (MPa) | نرخ پیچش (rad/m) |",
+            "|---|---:|---|---:|---:|---:|---:|---:|---:|",
+        ])
+        for state in report.correlated_mechanics_states:
+            fmt = lambda value: "NOT_PROVIDED" if value is None else f"{REGISTRY.convert(value, 'Pa', 'MPa'):.9g}"
+            lines.append(
+                f"| {state['result']} | {state['x']:.9g} | {state['side']} | "
+                f"{fmt(state['axial_average_Pa'])} | {fmt(state['flexural_y_abs_Pa'])} | "
+                f"{fmt(state['flexural_z_abs_Pa'])} | {fmt(state['normal_abs_upper_bound_Pa'])} | "
+                f"{fmt(state['average_resultant_shear_Pa'])} | {state['twist_rate_rad_per_m']:.9g} |"
+            )
+        lines.append(
+            "- هر ردیف از N، Vy، Vz، T، My و Mz همان نتیجه و همان ایستگاه ساخته شده است. "
+            "کران تنش نرمال فقط با هر دو مدول مقطع ورودی محاسبه می‌شود؛ مقدار نقطه‌ای امضادار نیست. "
+            "برش V/A میانگین روی سطح ناخالص است؛ نرخ پیچش T/(GJ) موضعی است و تنش پیچشی/وارپینگ را نمی‌دهد. "
+            "این جدول کنترل اندرکنش یا طراحی آیین‌نامه‌ای نیست."
+        )
     if report.nominal_flexural_stress is not None:
         flexure = report.nominal_flexural_stress
         lines.extend([
