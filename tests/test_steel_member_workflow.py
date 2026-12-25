@@ -351,15 +351,16 @@ class CapacityAndVerdictTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             evaluate_check(1e308, 1e-308)
 
-    def test_injected_capacity_still_cannot_pass_while_interaction_is_unverified(self):
-        # آزمون منطقی: ظرفیت «آزمایشی» به همهٔ حالت‌ها داده می‌شود؛ اندرکنش تقاضای قابل محاسبه ندارد،
-        # پس حکم کلی همچنان NOT_VERIFIABLE است. این مقدار هرگز از منبع تولیدی نمی‌آید.
+    def test_production_workflow_rejects_all_unverified_capacity_injection(self):
+        # هیچ نگاشت ظرفیت دلخواهی نباید بتواند از گیت منبع رسمی عبور کند.
         p = cantilever()
         record(p)
         p.analyze()
         test_only = {code: 1e12 for code, *_ in LIMIT_STATES}
         with self.assertRaises(SpaceProjectError):
             design_member(p, "M1", capacity_source=test_only)
+        with self.assertRaises(SpaceProjectError):
+            design_member(p, "M1", capacity_source={})
         self.assertEqual(design_member(p, "M1").verdict, NOT_VERIFIABLE)
 
     def test_record_conflict_does_not_block_structural_analysis(self):
