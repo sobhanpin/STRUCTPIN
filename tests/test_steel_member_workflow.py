@@ -191,6 +191,9 @@ class AnalyticDemandTest(unittest.TestCase):
         self.assertAlmostEqual(report.nominal_flexural_stress.elastic_stress_about_z_Pa, 0.0, delta=1e-6)
         self.assertEqual(report.nominal_flexural_stress.status, "MECHANICS_ONLY_NOT_DESIGN_CAPACITY")
         self.assertEqual(report.verdict, NOT_VERIFIABLE)
+        output = steel_member_report_text(report)
+        self.assertIn("تنش خمشی الاستیک M/S", output)
+        self.assertIn("MPa", output)
 
     def test_compression_case_produces_compression_demand_not_tension(self):
         p = SpaceProject("axial")

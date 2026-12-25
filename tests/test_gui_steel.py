@@ -97,6 +97,7 @@ class SteelGuiTest(unittest.TestCase):
         self.w.steel_panel._on_save()
         self.assertAlmostEqual(payloads[-1]["section_modulus_y"], 2e-4)
         self.assertAlmostEqual(payloads[-1]["section_modulus_z"], 3e-4)
+        self.assertIn("تنش خمشی الاستیک M/S", self.w.steel_panel.reasons.text())
 
     def test_demand_capacity_table_never_shows_pass_or_fail_without_official_capacity(self):
         self._save_record()
