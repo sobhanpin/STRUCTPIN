@@ -61,9 +61,15 @@ def value_key(entry_id, property_id):
 
 
 def _finite_number(value, where):
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise CatalogueSchemaError(f"{where}: مقدار باید عدد متناهی باشد")
-    return value
+    try:
+        converted = float(value)
+    except (OverflowError, TypeError, ValueError) as exc:
+        raise CatalogueSchemaError(f"{where}: مقدار باید عدد متناهی باشد") from exc
+    if not math.isfinite(converted):
+        raise CatalogueSchemaError(f"{where}: مقدار باید عدد متناهی باشد")
+    return converted
 
 
 def validate_catalogue_document(kind, document):
