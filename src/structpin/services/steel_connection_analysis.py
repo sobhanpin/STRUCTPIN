@@ -129,8 +129,8 @@ def analyze_steel_connection(
         if geometry.section_id not in project.sections:
             raise ValueError(f"مقطع {geometry.section_id!r} در پروژه وجود ندارد")
         assigned_section = project.members[geometry.member_id].get("section")
-        if assigned_section and assigned_section != geometry.section_id:
-            raise ValueError("مقطع هندسهٔ اتصال با مقطع تخصیص‌یافته به عضو متفاوت است")
+        if assigned_section != geometry.section_id:
+            raise ValueError("مقطع هندسهٔ اتصال با مقطع تخصیص‌یافته به عضو یکسان نیست یا تخصیص ندارد")
         geometry_report = validate_connection_geometry(geometry)
         response = analyze_elastic_bolt_group_combined(
             geometry,
