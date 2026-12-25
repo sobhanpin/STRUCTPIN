@@ -421,8 +421,10 @@ def correlated_mechanics_reference(project, member_id, force_states):
         raise SpaceProjectError("مصالح عضو برای مرجع پیچش موجود نیست")
     elastic_modulus = _finite_positive_calculation(material.get("E"), "مدول الاستیسیته برای پیچش")
     poisson = _finite_number(material.get("nu"), "ضریب پواسون برای پیچش")
-    if poisson <= -1.0:
-        raise SpaceProjectError("ضریب پواسون برای محاسبهٔ مدول برشی باید بزرگ‌تر از ۱- باشد")
+    if not (-1.0 < poisson < 0.5):
+        raise SpaceProjectError(
+            "ضریب پواسون برای مادهٔ همسانگرد الاستیک باید در بازهٔ باز (۱-، ۰٫۵) باشد"
+        )
     shear_modulus = _finite_positive_calculation(
         elastic_modulus / (2.0 * (1.0 + poisson)), "مدول برشی الاستیک"
     )
