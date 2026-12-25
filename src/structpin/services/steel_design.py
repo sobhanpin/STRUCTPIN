@@ -262,14 +262,27 @@ def elastic_buckling_reference(project, member_id):
               if i.obj == member_id and i.severity == "error"]
     if errors:
         raise SpaceProjectError("رکورد فولاد معتبر نیست: " + "؛ ".join(i.message for i in errors))
-    material, section = project.materials[record["material"]], project.sections[record["section"]]
-    E = _finite_positive_calculation(material["E"], "مدول الاستیسیته")
-    area = _finite_positive_calculation(section["A"], "مساحت مقطع")
+    material = project.materials.get(record.get("material"))
+    section = project.sections.get(record.get("section"))
+    if material is None or section is None:
+        raise SpaceProjectError("مصالح یا مقطع رکورد فولاد در پروژه موجود نیست")
+    try:
+        E_value, area_value = material["E"], section["A"]
+        axis_inputs = tuple(
+            (axis, section[inertia_key], record[length_key])
+            for axis, inertia_key, length_key in (
+                ("y", "Iy", "effective_length_y"),
+                ("z", "Iz", "effective_length_z"),
+            )
+        )
+    except (KeyError, TypeError) as exc:
+        raise SpaceProjectError("دادهٔ هندسی لازم برای مرجع کمانش اویلر ناقص است") from exc
+    E = _finite_positive_calculation(E_value, "مدول الاستیسیته")
+    area = _finite_positive_calculation(area_value, "مساحت مقطع")
     axes = []
-    for axis, inertia_key, length_key in (("y", "Iy", "effective_length_y"),
-                                           ("z", "Iz", "effective_length_z")):
-        inertia = _finite_positive_calculation(section[inertia_key], f"ممان اینرسی حول محور {axis}")
-        length = _finite_positive_calculation(record[length_key], f"طول مؤثر حول محور {axis}")
+    for axis, inertia_value, length_value in axis_inputs:
+        inertia = _finite_positive_calculation(inertia_value, f"ممان اینرسی حول محور {axis}")
+        length = _finite_positive_calculation(length_value, f"طول مؤثر حول محور {axis}")
         ratio = _finite_positive_calculation(inertia / area, f"نسبت I/A حول محور {axis}")
         radius = _finite_positive_calculation(math.sqrt(ratio), f"شعاع ژیراسیون حول محور {axis}")
         slenderness_value = _finite_positive_calculation(length / radius, f"نسبت لاغری حول محور {axis}")
