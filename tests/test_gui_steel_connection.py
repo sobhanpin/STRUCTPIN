@@ -73,6 +73,7 @@ class SteelConnectionGuiTest(unittest.TestCase):
         self.assertIn("NOT_VERIFIABLE", self.panel.report.text())
         self.assertIn("H1:", self.panel.report.text())
         self.assertTrue(self.panel.export_report_button.isEnabled())
+        self.assertIn("PDF", self.panel.export_report_button.text())
         self.panel.name.setText("Edited")
         self.assertFalse(self.panel.export_report_button.isEnabled())
 

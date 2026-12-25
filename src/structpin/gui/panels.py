@@ -1058,7 +1058,7 @@ class SteelConnectionPanel(QWidget):
         self.report = QLabel("گزارش اتصال هنوز محاسبه نشده است.")
         self.report.setWordWrap(True)
         layout.addWidget(self.report)
-        self.export_report_button = QPushButton("ذخیرهٔ گزارش اتصال (Markdown)")
+        self.export_report_button = QPushButton("ذخیرهٔ گزارش اتصال (PDF / Markdown)")
         self.export_report_button.setEnabled(False)
         self.export_report_button.clicked.connect(self._on_export_report)
         layout.addWidget(self.export_report_button)

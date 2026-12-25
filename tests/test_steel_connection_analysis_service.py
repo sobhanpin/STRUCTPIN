@@ -1,4 +1,8 @@
+import os
+import tempfile
 import unittest
+
+from pypdf import PdfReader
 
 from structpin.design.steel.connection_geometry import build_connection_geometry, make_hole, make_source
 from structpin.services.space_project import SpaceProject, SpaceProjectError
@@ -68,6 +72,18 @@ class SteelConnectionAnalysisServiceTests(unittest.TestCase):
         self.assertIn("| H1 |", text)
         self.assertIn("NOT_VERIFIABLE", text)
         self.assertIn("SHA-256 هندسه", text)
+
+    def test_pdf_report_contains_bolt_forces_and_capacity_gate(self):
+        from structpin.reporting.steel_connection_pdf import render_steel_connection_pdf
+
+        report = analyze_steel_connection(self.project(), "K1", shear_x_N=1000.0)
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "connection.pdf")
+            self.assertEqual(render_steel_connection_pdf(report, path), path)
+            self.assertTrue(open(path, "rb").read(5) == b"%PDF-")
+            extracted = "\\n".join(page.extract_text() or "" for page in PdfReader(path).pages)
+            self.assertIn("NOT_VERIFIABLE", extracted)
+            self.assertIn("H1", extracted)
 
     def test_member_section_change_blocks_connection_analysis(self):
         project = make_project_with_connection()

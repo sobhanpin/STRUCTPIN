@@ -29,6 +29,7 @@ from structpin.services.concrete_section_analysis import analyze_concrete_sectio
 from structpin.services.steel_connection_analysis import (
     analyze_steel_connection, steel_connection_report_text,
 )
+from structpin.reporting.steel_connection_pdf import render_steel_connection_pdf
 from structpin.services.member_envelope import member_envelope
 from structpin.services.steel_design import design_member
 from structpin.services.space_project import (
@@ -36,7 +37,7 @@ from structpin.services.space_project import (
 )
 
 PROJECT_FILTER = "پروژهٔ سه‌بعدی STRUCTPIN (*.spj.json);;همه فایل‌ها (*)"
-REPORT_FILTER = "گزارش Markdown (*.md)"
+REPORT_FILTER = "گزارش PDF (*.pdf);;گزارش Markdown (*.md)"
 
 
 def governing_text(plane):
@@ -483,16 +484,23 @@ class MainWindow(QMainWindow):
         )
 
     def _export_steel_connection_report(self, report):
-        default_name = f"{report.connection_name}-steel-connection.md"
-        path, _ = QFileDialog.getSaveFileName(
+        default_name = f"{report.connection_name}-steel-connection.pdf"
+        path, selected_filter = QFileDialog.getSaveFileName(
             self, "ذخیرهٔ گزارش اتصال فولادی", default_name, REPORT_FILTER,
         )
         if not path:
             return
         try:
-            content = steel_connection_report_text(report)
-            with open(path, "w", encoding="utf-8") as handle:
-                handle.write(content)
+            if selected_filter.startswith("گزارش PDF") or path.lower().endswith(".pdf"):
+                if not path.lower().endswith(".pdf"):
+                    path += ".pdf"
+                render_steel_connection_pdf(report, path)
+            else:
+                if not path.lower().endswith(".md"):
+                    path += ".md"
+                content = steel_connection_report_text(report)
+                with open(path, "w", encoding="utf-8") as handle:
+                    handle.write(content)
         except (OSError, TypeError, ValueError) as exc:
             QMessageBox.critical(self, "خطای ذخیرهٔ گزارش اتصال", str(exc))
             return
