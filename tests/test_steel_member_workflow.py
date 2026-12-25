@@ -120,6 +120,39 @@ class RecordValidationTest(unittest.TestCase):
         self.assertNotIn("M1", p.steel_members)
 
 
+    def test_mutated_steel_record_is_rejected_by_design_gate_without_crashing(self):
+        mutations = (
+            ("effective_length_y", 0.0, "steel_bad_effective_length"),
+            ("effective_length_z", float("inf"), "steel_bad_effective_length"),
+            ("lateral_brace_y", "false", "steel_bad_restraint_flag"),
+            ("section_modulus_y", float("nan"), "steel_bad_section_modulus"),
+            ("reference", "custom", "steel_bad_reference"),
+            ("section", [], "steel_bad_section_reference"),
+        )
+        for key, bad_value, expected_code in mutations:
+            with self.subTest(key=key, bad_value=bad_value):
+                project = cantilever()
+                record(project)
+                project.analyze()
+                project.steel_members["M1"][key] = bad_value
+                issues = project.steel_member_issues()
+                self.assertIn(expected_code, {issue.code for issue in issues})
+                report = design_member(project, "M1")
+                self.assertFalse(report.complete)
+                self.assertIsNone(report.slenderness)
+                self.assertIsNone(report.elastic_buckling)
+                self.assertEqual(report.verdict, NOT_VERIFIABLE)
+
+    def test_non_dictionary_steel_record_is_reported_as_invalid(self):
+        project = cantilever()
+        record(project)
+        project.steel_members["M1"] = None
+        issues = project.steel_member_issues()
+        self.assertIn("steel_bad_record", {issue.code for issue in issues})
+        report = design_member(project, "M1")
+        self.assertFalse(report.complete)
+        self.assertEqual(report.verdict, NOT_VERIFIABLE)
+
     def test_incomplete_section_geometry_is_reported_without_raw_key_error(self):
         p = cantilever()
         record(p)
