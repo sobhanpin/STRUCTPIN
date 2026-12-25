@@ -384,8 +384,6 @@ class CapacityAndVerdictTest(unittest.TestCase):
         self.assertNotEqual(rep.demand, {})
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 
@@ -421,3 +419,7 @@ class CorrelatedMemberForceStateTest(unittest.TestCase):
         record(project)
         report = design_member(project, "M1")
         self.assertEqual(report.correlated_force_states, ())
+
+
+if __name__ == "__main__":
+    unittest.main()
