@@ -447,11 +447,11 @@ def correlated_mechanics_reference(project, member_id, force_states):
             raise SpaceProjectError(f"شناسهٔ نتیجه در حالت نیروی شمارهٔ {index + 1} معتبر نیست")
         if side not in ("left", "right"):
             raise SpaceProjectError(f"سمت ایستگاه در حالت نیروی شمارهٔ {index + 1} معتبر نیست")
-        station = _finite_number(state.get("x"), "ایستگاه عضو")
         try:
+            station = _finite_number(state.get("x"), "ایستگاه عضو")
             values = {key: _finite_number(state[key], f"نیروی هم‌زمان {key}")
                       for key in ("N", "Vy", "Vz", "T", "My", "Mz")}
-        except (KeyError, TypeError) as exc:
+        except (KeyError, TypeError, ValueError) as exc:
             raise SpaceProjectError(
                 f"حالت نیروی هم‌زمان شمارهٔ {index + 1} ناقص است"
             ) from exc
