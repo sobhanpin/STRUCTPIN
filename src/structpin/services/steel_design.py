@@ -58,12 +58,16 @@ def evaluate_check(demand, capacity):
     """
     if demand is None:
         return NOT_VERIFIABLE, None
-    if not (isinstance(demand, (int, float)) and demand >= 0.0):
-        raise ValueError("تقاضا باید عدد غیرمنفی باشد")
+    if demand is None:
+        return NOT_VERIFIABLE, None
+    if (isinstance(demand, bool) or not isinstance(demand, (int, float))
+            or not math.isfinite(demand) or demand < 0.0):
+        raise ValueError("تقاضا باید عدد متناهی و غیرمنفی باشد")
     if capacity is None:
         return NOT_VERIFIABLE, None
-    if not (isinstance(capacity, (int, float)) and capacity > 0.0):
-        raise ValueError("ظرفیت رسمی باید عدد مثبت باشد")
+    if (isinstance(capacity, bool) or not isinstance(capacity, (int, float))
+            or not math.isfinite(capacity) or capacity <= 0.0):
+        raise ValueError("ظرفیت رسمی باید عدد متناهی و مثبت باشد")
     ratio = demand / capacity
     return (PASS if ratio <= 1.0 else FAIL), ratio
 
