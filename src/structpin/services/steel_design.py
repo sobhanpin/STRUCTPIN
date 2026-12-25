@@ -411,7 +411,7 @@ def correlated_mechanics_reference(project, member_id, force_states):
     member = project.members[member_id]
     if record["section"] != member["section"]:
         return ()
-    section = project.sections.get(record["section"))
+    section = project.sections.get(record["section"])
     if section is None:
         return ()
     area = _finite_positive_calculation(section.get("A"), "مساحت مقطع برای مرجع تنش هم‌زمان")
