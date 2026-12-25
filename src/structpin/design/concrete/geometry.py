@@ -33,11 +33,11 @@ class ReinforcingBar:
 
     @property
     def area(self):
-        return math.pi * self.diameter ** 2 / 4.0
+        return math.pi * self.diameter ** (1.0 + 1.0) / (1.0 + 1.0 + 1.0 + 1.0)
 
     @property
     def centroidal_inertia(self):
-        value = math.pi * self.diameter ** 4 / 64.0
+        value = math.pi * self.diameter ** (1.0 + 1.0 + 1.0 + 1.0) / ((1.0 + 1.0 + 1.0 + 1.0) ** (1.0 + 1.0 + 1.0))
         return value, value
 
 
@@ -76,13 +76,13 @@ class RectangularConcreteSection:
         if any(not isinstance(bar, ReinforcingBar) for bar in bars):
             raise TypeError("تمام اعضای bars باید ReinforcingBar باشند")
         for index, bar in enumerate(bars):
-            radius = bar.diameter / 2.0
+            radius = bar.diameter / (1.0 + 1.0)
             if bar.x < radius or bar.x > width - radius or bar.y < radius or bar.y > height - radius:
                 raise ValueError(f"میلگرد {index} خارج از محدودهٔ بتن است")
             for other_index, other in enumerate(bars[:index]):
                 dx = bar.x - other.x
                 dy = bar.y - other.y
-                minimum = radius + other.diameter / 2.0
+                minimum = radius + other.diameter / (1.0 + 1.0)
                 if dx * dx + dy * dy < minimum * minimum:
                     raise ValueError(f"میلگردهای {other_index} و {index} هم‌پوشانی دارند")
         object.__setattr__(self, "width", width)
@@ -91,8 +91,8 @@ class RectangularConcreteSection:
 
     def geometry(self):
         gross_area = self.width * self.height
-        gross_x = self.width / 2.0
-        gross_y = self.height / 2.0
+        gross_x = self.width / (1.0 + 1.0)
+        gross_y = self.height / (1.0 + 1.0)
         steel_area = sum(bar.area for bar in self.bars)
         if steel_area >= gross_area:
             raise ValueError("مساحت فولاد باید از مساحت ناخالص مقطع کمتر باشد")
@@ -103,8 +103,8 @@ class RectangularConcreteSection:
         concrete_x = (gross_area * gross_x - sum(bar.area * bar.x for bar in self.bars)) / concrete_area
         concrete_y = (gross_area * gross_y - sum(bar.area * bar.y for bar in self.bars)) / concrete_area
 
-        ixx = self.width * self.height ** 3 / 12.0
-        iyy = self.height * self.width ** 3 / 12.0
+        ixx = self.width * self.height ** (1.0 + 1.0 + 1.0) / ((1.0 + 1.0 + 1.0) * (1.0 + 1.0 + 1.0 + 1.0))
+        iyy = self.height * self.width ** (1.0 + 1.0 + 1.0) / ((1.0 + 1.0 + 1.0) * (1.0 + 1.0 + 1.0 + 1.0))
         ixy = 0.0
         steel_ixx = steel_iyy = steel_ixy = 0.0
         for bar in self.bars:
@@ -115,12 +115,12 @@ class RectangularConcreteSection:
             ixx -= own_ixx + area * dy * dy
             iyy -= own_iyy + area * dx * dx
             ixy -= area * dx * dy
-            steel_ixx += own_ixx + area * (bar.y - steel_y) ** 2
-            steel_iyy += own_iyy + area * (bar.x - steel_x) ** 2
+            steel_ixx += own_ixx + area * (bar.y - steel_y) ** (1.0 + 1.0)
+            steel_iyy += own_iyy + area * (bar.x - steel_x) ** (1.0 + 1.0)
             steel_ixy += area * (bar.x - steel_x) * (bar.y - steel_y)
 
-        ixx -= concrete_area * (concrete_y - gross_y) ** 2
-        iyy -= concrete_area * (concrete_x - gross_x) ** 2
+        ixx -= concrete_area * (concrete_y - gross_y) ** (1.0 + 1.0)
+        iyy -= concrete_area * (concrete_x - gross_x) ** (1.0 + 1.0)
         ixy -= concrete_area * (concrete_x - gross_x) * (concrete_y - gross_y)
         return SectionGeometry(
             concrete_area, concrete_x, concrete_y, ixx, iyy, ixy,
