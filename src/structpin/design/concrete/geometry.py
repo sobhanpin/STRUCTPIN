@@ -113,8 +113,12 @@ class RectangularConcreteSection:
         concrete_x = (gross_area * gross_x - sum(bar.area * bar.x for bar in self.bars)) / concrete_area
         concrete_y = (gross_area * gross_y - sum(bar.area * bar.y for bar in self.bars)) / concrete_area
 
-        ixx = self.width * self.height ** _THREE / _TWELVE
-        iyy = self.height * self.width ** _THREE / _TWELVE
+        height_squared = _finite(self.height * self.height, "مربع ارتفاع مقطع")
+        height_cubed = _finite(height_squared * self.height, "توان سوم ارتفاع مقطع")
+        width_squared = _finite(self.width * self.width, "مربع عرض مقطع")
+        width_cubed = _finite(width_squared * self.width, "توان سوم عرض مقطع")
+        ixx = _finite(self.width * height_cubed / _TWELVE, "ممان ناخالص حول x")
+        iyy = _finite(self.height * width_cubed / _TWELVE, "ممان ناخالص حول y")
         ixy = 0.0
         steel_ixx = steel_iyy = steel_ixy = 0.0
         for bar in self.bars:
@@ -122,16 +126,42 @@ class RectangularConcreteSection:
             own_ixx, own_iyy = bar.centroidal_inertia
             dx = bar.x - gross_x
             dy = bar.y - gross_y
-            ixx -= own_ixx + area * dy * dy
-            iyy -= own_iyy + area * dx * dx
-            ixy -= area * dx * dy
-            steel_ixx += own_ixx + area * (bar.y - steel_y) ** _TWO
-            steel_iyy += own_iyy + area * (bar.x - steel_x) ** _TWO
-            steel_ixy += area * (bar.x - steel_x) * (bar.y - steel_y)
+            dy_squared = _finite(dy * dy, "مربع فاصلهٔ میلگرد از مرکز y")
+            dx_squared = _finite(dx * dx, "مربع فاصلهٔ میلگرد از مرکز x")
+            concrete_bar_ixx = _finite(area * dy_squared, "سهم انتقالی میلگرد حول x")
+            concrete_bar_iyy = _finite(area * dx_squared, "سهم انتقالی میلگرد حول y")
+            ixx = _finite(ixx - _finite(own_ixx + concrete_bar_ixx, "سهم اینرسی میلگرد حول x"),
+                          "ممان بتن حول x")
+            iyy = _finite(iyy - _finite(own_iyy + concrete_bar_iyy, "سهم اینرسی میلگرد حول y"),
+                          "ممان بتن حول y")
+            ixy = _finite(ixy - _finite(area * _finite(dx * dy, "حاصل‌ضرب فاصله‌های میلگرد"),
+                                        "سهم حاصل‌ضرب میلگرد"), "ممان حاصل‌ضرب بتن")
 
-        ixx -= concrete_area * (concrete_y - gross_y) ** _TWO
-        iyy -= concrete_area * (concrete_x - gross_x) ** _TWO
-        ixy -= concrete_area * (concrete_x - gross_x) * (concrete_y - gross_y)
+            steel_dx = _finite(bar.x - steel_x, "فاصلهٔ میلگرد از مرکز فولاد x")
+            steel_dy = _finite(bar.y - steel_y, "فاصلهٔ میلگرد از مرکز فولاد y")
+            steel_dx_squared = _finite(steel_dx * steel_dx, "مربع فاصلهٔ فولاد x")
+            steel_dy_squared = _finite(steel_dy * steel_dy, "مربع فاصلهٔ فولاد y")
+            steel_ixx = _finite(steel_ixx + _finite(own_ixx + _finite(area * steel_dy_squared,
+                                      "سهم انتقالی فولاد حول x"), "اینرسی میلگرد حول x"),
+                                "ممان اینرسی فولاد حول x")
+            steel_iyy = _finite(steel_iyy + _finite(own_iyy + _finite(area * steel_dx_squared,
+                                      "سهم انتقالی فولاد حول y"), "اینرسی میلگرد حول y"),
+                                "ممان اینرسی فولاد حول y")
+            steel_product = _finite(steel_dx * steel_dy, "حاصل‌ضرب فاصله‌های فولاد")
+            steel_ixy = _finite(steel_ixy + _finite(area * steel_product, "سهم حاصل‌ضرب فولاد"),
+                                "ممان حاصل‌ضرب فولاد")
+
+        concrete_dy = _finite(concrete_y - gross_y, "فاصلهٔ مرکز بتن از مرکز ناخالص y")
+        concrete_dx = _finite(concrete_x - gross_x, "فاصلهٔ مرکز بتن از مرکز ناخالص x")
+        concrete_dy_squared = _finite(concrete_dy * concrete_dy, "مربع فاصلهٔ مرکز بتن y")
+        concrete_dx_squared = _finite(concrete_dx * concrete_dx, "مربع فاصلهٔ مرکز بتن x")
+        ixx = _finite(ixx - _finite(concrete_area * concrete_dy_squared,
+                                    "سهم انتقالی مرکز بتن حول x"), "ممان مرکزی بتن حول x")
+        iyy = _finite(iyy - _finite(concrete_area * concrete_dx_squared,
+                                    "سهم انتقالی مرکز بتن حول y"), "ممان مرکزی بتن حول y")
+        concrete_product = _finite(concrete_dx * concrete_dy, "حاصل‌ضرب فاصلهٔ مرکز بتن")
+        ixy = _finite(ixy - _finite(concrete_area * concrete_product,
+                                    "سهم حاصل‌ضرب مرکز بتن"), "ممان حاصل‌ضرب مرکزی بتن")
         values = (
             concrete_area, concrete_x, concrete_y, ixx, iyy, ixy,
             steel_area, steel_x, steel_y, steel_ixx, steel_iyy, steel_ixy,
