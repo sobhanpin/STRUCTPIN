@@ -54,6 +54,17 @@ class ConcreteSectionGeometryTests(unittest.TestCase):
         with self.assertRaises(TypeError):
             RectangularConcreteSection(0.3, 0.5, (object(),))
 
+    def test_centered_bar_subtracts_its_own_inertia_from_concrete(self):
+        diameter = 0.02
+        result = RectangularConcreteSection(
+            0.3, 0.5, (ReinforcingBar(0.15, 0.25, diameter),)
+        ).geometry()
+        bar_inertia = math.pi * diameter ** 4 / 64.0
+        self.assertAlmostEqual(result.concrete_ixx, 0.3 * 0.5 ** 3 / 12.0 - bar_inertia)
+        self.assertAlmostEqual(result.concrete_iyy, 0.5 * 0.3 ** 3 / 12.0 - bar_inertia)
+        self.assertAlmostEqual(result.steel_ixx, bar_inertia)
+        self.assertAlmostEqual(result.steel_iyy, bar_inertia)
+
     def test_bar_contact_with_boundary_is_allowed(self):
         result = RectangularConcreteSection(
             0.3, 0.5, (ReinforcingBar(0.01, 0.01, 0.02),)
