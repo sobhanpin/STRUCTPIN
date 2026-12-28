@@ -126,7 +126,7 @@ class SteelGuiTest(unittest.TestCase):
     def test_demand_capacity_table_never_shows_pass_or_fail_without_official_capacity(self):
         self._save_record()
         rows = self._table_text(self.w.steel_panel.table)
-        self.assertEqual(len(rows), 9)
+        self.assertEqual(len(rows), 10)
         self.assertTrue(all(r[4] == "NOT_VERIFIABLE" for r in rows))
         self.assertTrue(all(r[5] == "NOT_VERIFIABLE" for r in rows))
         self.assertTrue(all("G-29" in r[6] for r in rows))
