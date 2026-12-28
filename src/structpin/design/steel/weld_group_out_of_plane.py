@@ -164,3 +164,60 @@ def analyze_elastic_weld_group_out_of_plane(
         total, cx, cy, p, mx, my, *recovered, (a, b, c), forces,
         max(abs(item.force_z_N_per_m) for item in forces),
     )
+
+
+# Canonical persisted weld-group geometry. The digest covers identity and all raw
+# segment coordinates; it is not a design-code verification.
+import hashlib
+import json
+
+WELD_GROUP_SCHEMA = "structpin.steel.weld_group_geometry/1"
+
+
+def weld_group_geometry_dict(member_id, section_id, segments):
+    if not isinstance(member_id, str) or not member_id.strip():
+        raise ValueError("شناسه عضو جوش باید رشته غیرخالی باشد")
+    if not isinstance(section_id, str) or not section_id.strip():
+        raise ValueError("شناسه مقطع جوش باید رشته غیرخالی باشد")
+    items = tuple(segments)
+    # Reuse the mechanics input validation with a zero-load solve. This also
+    # rejects degenerate line arrangements, which cannot define a 3D weld group.
+    analyze_elastic_weld_group_out_of_plane(items)
+    payload = {
+        "schema": WELD_GROUP_SCHEMA,
+        "member_id": member_id,
+        "section_id": section_id,
+        "segments": [
+            {"segment_id": s.segment_id, "x1_m": float(s.x1_m), "y1_m": float(s.y1_m),
+             "x2_m": float(s.x2_m), "y2_m": float(s.y2_m)}
+            for s in items
+        ],
+    }
+    canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True,
+                           separators=(",", ":"), allow_nan=False)
+    payload["geometry_sha256"] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    return payload
+
+
+def weld_group_geometry_from_dict(data):
+    if not isinstance(data, dict) or set(data) != {
+        "schema", "member_id", "section_id", "segments", "geometry_sha256"
+    }:
+        raise ValueError("سند هندسه گروه جوش ناقص یا دارای کلید اضافی است")
+    if data["schema"] != WELD_GROUP_SCHEMA:
+        raise ValueError("نسخه سند هندسه گروه جوش پشتیبانی نمی‌شود")
+    if not isinstance(data["segments"], list):
+        raise ValueError("فهرست قطعات جوش باید آرایه باشد")
+    segments = []
+    for row in data["segments"]:
+        if not isinstance(row, dict) or set(row) != {
+            "segment_id", "x1_m", "y1_m", "x2_m", "y2_m"
+        }:
+            raise ValueError("رکورد قطعه جوش ناقص یا دارای کلید اضافی است")
+        segments.append(WeldSegment3D(
+            row["segment_id"], row["x1_m"], row["y1_m"], row["x2_m"], row["y2_m"]
+        ))
+    rebuilt = weld_group_geometry_dict(data["member_id"], data["section_id"], segments)
+    if rebuilt != data:
+        raise ValueError("هش یا محتوای هندسه گروه جوش با بازسازی کانونی سازگار نیست")
+    return tuple(segments), data["member_id"], data["section_id"]
