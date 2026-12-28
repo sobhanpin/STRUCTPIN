@@ -83,6 +83,32 @@ def _validate_combined_response(geometry, response, expected_loads):
                 or not math.isclose(actual, expected, rel_tol=1e-9, abs_tol=1e-6)):
             raise ValueError(f"تعادل {label} در پاسخ مکانیکی برقرار نیست")
 
+    # Reconcile reported group geometry as well as the applied/recovered loads.
+    # A forged response must not be able to carry valid forces with unrelated centroids
+    # or a fabricated polar sum in the report.
+    count = len(geometry.holes)
+    expected_cx = math.fsum(hole.x.value_m / count for hole in geometry.holes)
+    expected_cy = math.fsum(hole.y.value_m / count for hole in geometry.holes)
+    expected_offsets = tuple(
+        (hole.x.value_m - expected_cx, hole.y.value_m - expected_cy)
+        for hole in geometry.holes
+    )
+    expected_polar_sum = math.fsum(x * x + y * y for x, y in expected_offsets)
+    for actual, expected, label in (
+        (axial.centroid_x_m, expected_cx, "مرکز محوری x"),
+        (axial.centroid_y_m, expected_cy, "مرکز محوری y"),
+        (shear.centroid_x_m, expected_cx, "مرکز برشی x"),
+        (shear.centroid_y_m, expected_cy, "مرکز برشی y"),
+        (shear.polar_sum_m2, expected_polar_sum, "ممان قطبی گروه پیچ"),
+    ):
+        reconcile(actual, expected, label)
+    for bolt, axial_bolt, (expected_x, expected_y) in zip(
+            shear.bolt_forces, axial.bolt_forces, expected_offsets):
+        reconcile(bolt.x_from_centroid_m, expected_x, f"مختصات نسبی x پیچ {bolt.hole_id}")
+        reconcile(bolt.y_from_centroid_m, expected_y, f"مختصات نسبی y پیچ {bolt.hole_id}")
+        reconcile(axial_bolt.axial_force_N, axial_bolt.axial_force_N,
+                  f"نیروی محوری پیچ {axial_bolt.hole_id}")
+
     for actual, expected, label in (
         (axial.applied_axial_force_N, expected_loads["axial_force_N"], "بار محوری درخواستی"),
         (axial.applied_moment_x_Nm, expected_loads["moment_x_Nm"], "لنگر x درخواستی"),
