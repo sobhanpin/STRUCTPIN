@@ -141,10 +141,21 @@ def analyze_elastic_weld_group_out_of_plane(
                       (_integrals(s, cx, cy) for s in normalized))
             for i in range(6)]
     l0, iy, minus_ix, iyy, minus_ixy, ixx = sums
-    matrix = ((l0, iy, minus_ix),
-              (iy, iyy, minus_ixy),
-              (minus_ix, minus_ixy, ixx))
-    a, b, c = _solve3(matrix, (p, mx, my))
+    # The raw matrix mixes L, L^2 and L^3 terms. Solve in normalized
+    # coordinates so a global pivot tolerance does not reject valid scales.
+    characteristic_length = max(lengths)
+    iy_n = iy / characteristic_length
+    minus_ix_n = minus_ix / characteristic_length
+    iyy_n = iyy / (characteristic_length ** 2)
+    minus_ixy_n = minus_ixy / (characteristic_length ** 2)
+    ixx_n = ixx / (characteristic_length ** 2)
+    matrix = ((l0, iy_n, minus_ix_n),
+              (iy_n, iyy_n, minus_ixy_n),
+              (minus_ix_n, minus_ixy_n, ixx_n))
+    a, b_n, c_n = _solve3(
+        matrix, (p, mx / characteristic_length, my / characteristic_length)
+    )
+    b, c = b_n / characteristic_length, c_n / characteristic_length
 
     endpoints, recovered = [], [0.0, 0.0, 0.0]
     for segment in normalized:

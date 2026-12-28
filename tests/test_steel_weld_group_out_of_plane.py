@@ -57,6 +57,25 @@ def test_out_of_plane_asymmetric_group_recovers_equilibrium():
     assert response.recovered_moment_y_Nm == pytest.approx(3700.0)
 
 
+@pytest.mark.parametrize("scale", [1e-6, 1e6])
+def test_out_of_plane_solver_is_stable_across_geometry_scales(scale):
+    segments = tuple(
+        WeldSegment3D(
+            row.segment_id,
+            row.x1_m * scale, row.y1_m * scale,
+            row.x2_m * scale, row.y2_m * scale,
+        )
+        for row in rectangle()
+    )
+    response = analyze_elastic_weld_group_out_of_plane(
+        segments, axial_force_N=12000.0,
+        moment_x_Nm=4300.0 * scale, moment_y_Nm=-2800.0 * scale,
+    )
+    assert response.recovered_axial_N == pytest.approx(12000.0)
+    assert response.recovered_moment_x_Nm == pytest.approx(4300.0 * scale)
+    assert response.recovered_moment_y_Nm == pytest.approx(-2800.0 * scale)
+
+
 def test_out_of_plane_rejects_collinear_group_for_biaxial_equilibrium():
     with pytest.raises(ValueError, match="پایدار نیست"):
         analyze_elastic_weld_group_out_of_plane(
