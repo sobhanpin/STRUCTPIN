@@ -106,8 +106,6 @@ def _validate_combined_response(geometry, response, expected_loads):
             shear.bolt_forces, axial.bolt_forces, expected_offsets):
         reconcile(bolt.x_from_centroid_m, expected_x, f"مختصات نسبی x پیچ {bolt.hole_id}")
         reconcile(bolt.y_from_centroid_m, expected_y, f"مختصات نسبی y پیچ {bolt.hole_id}")
-        reconcile(axial_bolt.axial_force_N, axial_bolt.axial_force_N,
-                  f"نیروی محوری پیچ {axial_bolt.hole_id}")
 
     for actual, expected, label in (
         (axial.applied_axial_force_N, expected_loads["axial_force_N"], "بار محوری درخواستی"),
