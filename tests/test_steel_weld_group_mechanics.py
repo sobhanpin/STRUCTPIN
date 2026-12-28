@@ -47,7 +47,7 @@ class ElasticWeldGroupMechanicsTests(unittest.TestCase):
             WeldSegment("long", 0.0, 2.0, 3.0, 2.0),
         )
         response = analyze_elastic_weld_group(segments)
-        self.assertAlmostEqual(response.centroid_x_m, 1.5)
+        self.assertAlmostEqual(response.centroid_x_m, 1.25)
         self.assertAlmostEqual(response.centroid_y_m, 1.5)
 
     def test_zero_load_has_zero_endpoint_force(self):

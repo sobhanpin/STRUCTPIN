@@ -44,7 +44,7 @@ def make_geometry(member_id="M1", section_id="S1", origin="user_input"):
             "hole_pitch": (0.1, "m"),
             "connected_thickness": (0.01, "m"),
         },
-        source=make_source(origin, "user-entered geometry"),
+        source=make_source(origin, "synthetic.test.geometry" if origin == "synthetic_test" else "user-entered geometry"),
     )
 
 

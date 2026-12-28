@@ -13,7 +13,10 @@ STATUS_MECHANICS_ONLY = "MECHANICS_ONLY_NOT_DESIGN_CAPACITY"
 def _finite(value, label):
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"{label} باید عدد متناهی باشد")
-    result = float(value)
+    try:
+        result = float(value)
+    except (OverflowError, TypeError, ValueError) as exc:
+        raise ValueError(f"{label} باید عدد متناهی باشد") from exc
     if not math.isfinite(result):
         raise ValueError(f"{label} باید عدد متناهی باشد")
     return result

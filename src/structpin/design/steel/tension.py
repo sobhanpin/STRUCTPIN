@@ -189,10 +189,14 @@ def assemble_report(*, member_id, code_id, edition_id, method, date_basis, limit
     dcr = None
     verdict = VERDICT_NOT_VERIFIABLE
     if not complete:
-        report_reasons.append("نتیجهٔ جزئی: کفایت کشش فقط وقتی تعیین می‌شود که همهٔ حالت‌های حدی ارزیابی شوند")
+        message = "نتیجهٔ جزئی: کفایت کشش فقط وقتی تعیین می‌شود که همهٔ حالت‌های حدی ارزیابی شوند"
+        if message not in report_reasons:
+            report_reasons.append(message)
     not_computed = [c for c in ordered if c.status != STATUS_COMPUTED]
     if not_computed:
-        report_reasons.append("حالت‌های حدی غیرقابل‌تأیید: " + "، ".join(c.limit_state for c in not_computed))
+        message = "حالت‌های حدی غیرقابل‌تأیید: " + "، ".join(c.limit_state for c in not_computed)
+        if message not in report_reasons:
+            report_reasons.append(message)
     if complete and not not_computed:
         governing = min(ordered, key=lambda c: (c.capacity_N, c.limit_state))
         dcr = demand_N / governing.capacity_N

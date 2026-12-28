@@ -34,7 +34,13 @@ class UnitError(ValueError):
 def finite_number(value, where="مقدار"):
     """عدد متناهی غیربولی؛ هر دیگری خطای UnitError است."""
     import math
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise UnitError(f"{where} باید عدد متناهی باشد")
+    try:
+        finite = math.isfinite(value)
+    except (OverflowError, TypeError, ValueError):
+        finite = False
+    if not finite:
         raise UnitError(f"{where} باید عدد متناهی باشد")
     return value
 

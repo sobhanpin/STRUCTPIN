@@ -262,7 +262,10 @@ def elastic_buckling_reference(project, member_id):
     errors = [i for i in project.steel_member_issues()
               if i.obj == member_id and i.severity == "error"]
     if errors:
-        raise SpaceProjectError("رکورد فولاد معتبر نیست: " + "؛ ".join(i.message for i in errors))
+        raise SpaceProjectError(
+            "داده هندسی لازم یا خواص مرجع کمانش اویلر نامعتبر است: "
+            + "؛ ".join(i.message for i in errors)
+        )
     material = project.materials.get(record.get("material"))
     section = project.sections.get(record.get("section"))
     if material is None or section is None:
@@ -597,7 +600,7 @@ def design_member(project, member_id, names=None, capacity_source=None, registry
             ("مرجع تنش برشی", lambda: nominal_shear_stress_reference(project, member_id, demand)),
             ("مرجع تنش خمشی", lambda: nominal_flexural_stress_reference(project, member_id, demand)),
             ("مراجع نیروهای هم‌زمان", lambda: correlated_mechanics_reference(
-                project, member_id, env.force_states) if env.complete else ()),
+                project, member_id, env.force_states) if env.force_states else ()),
         )
         values = {}
         for label, calculate in diagnostics:
@@ -683,16 +686,16 @@ def steel_member_report_text(report, issues_text=""):
             f"- تنش میانگین فشاری N/A: {axial.compressive_stress_Pa:.9g} Pa",
             "- این مقادیر تنش میانگین‌اند؛ ظرفیت یا کنترل مقاومت نیستند.",
         ])
+    lines.extend(["", "## تنش برشی میانگین روی سطح ناخالص (مرجع مکانیکی)", ""])
     if report.nominal_shear_stress is not None:
         shear = report.nominal_shear_stress
         lines.extend([
-            "",
-            "## تنش برشی میانگین روی سطح ناخالص (مرجع مکانیکی)",
-            "",
             f"- صفحهٔ xy، V/A: {REGISTRY.convert(shear.average_shear_xy_Pa, 'Pa', 'MPa'):.9g} MPa",
             f"- صفحهٔ xz، V/A: {REGISTRY.convert(shear.average_shear_xz_Pa, 'Pa', 'MPa'):.9g} MPa",
-            "- این مقدار میانگین روی سطح ناخالص است؛ توزیع واقعی برش جان/بال یا ظرفیت برشی نیست.",
         ])
+    else:
+        lines.append("- تقاضای معتبر یا سطح مقطع لازم برای مرجع مکانیکی برش در دسترس نیست: NOT_PROVIDED.")
+    lines.append("- این مقدار میانگین روی سطح ناخالص است؛ توزیع واقعی برش جان/بال یا ظرفیت برشی نیست.")
     if report.correlated_mechanics_states:
         lines.extend([
             "",
