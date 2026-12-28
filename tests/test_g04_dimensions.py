@@ -219,7 +219,9 @@ class UnknownPropertyAndMissingTest(unittest.TestCase):
         self.assertNotIn("nu", grade.missing())
 
     def test_optional_property_is_accepted_when_it_is_dimensionless(self):
-        grade = SteelGrade("[تست]", "[تست]")
+        # User-origin values are tested on a non-synthetic grade. Synthetic
+        # fixtures remain isolated from user/official provenance by G-04.
+        grade = SteelGrade("[تست]", "[تست]", is_test_data=False)
         grade.add("nu", bind_non_code(name="nu", value=0.3, unit="-", origin=PropertyOrigin.USER, label="[تست]"))
         self.assertEqual(grade.get("nu"), 0.3)
 
