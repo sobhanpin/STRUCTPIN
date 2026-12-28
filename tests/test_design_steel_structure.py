@@ -235,6 +235,9 @@ class NoHiddenCodeConstantsTest(unittest.TestCase):
         if path.as_posix().endswith("design/steel/bolt_group_mechanics.py"):
             # 3x3 rigid-plate mechanics system and its pivoting/geometry constants.
             allowed.update({2.0, 3, 4, 64.0})
+        if path.as_posix().endswith("design/steel/connection_geometry.py"):
+            # Pure geometric identities for radii, centre spacing and planar coordinates.
+            allowed.update({2.0})
         found = []
         for node in ast.walk(tree):
             if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) \

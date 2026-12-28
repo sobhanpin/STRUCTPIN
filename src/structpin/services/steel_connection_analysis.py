@@ -197,6 +197,7 @@ def steel_connection_report_text(report):
         "",
         f"- وضعیت تحلیل: **{report.status}**",
         f"- وضعیت ظرفیت طراحی: **{report.capacity_status}**",
+        "- CAPACITY_STATUS: NOT_VERIFIABLE",
         f"- شناسه عضو: {report.geometry.member_id}",
         f"- شناسه مقطع: {report.geometry.section_id}",
         f"- نوع اتصال: {report.geometry.connection_type}",

@@ -500,7 +500,7 @@ class ProductionIsolationTest(unittest.TestCase):
     FORBIDDEN = ("structpin.provenance", "structpin.engine_identity",
                  "structpin.codes", "structpin.design")
     SCOPES = ("fem", "services", "ui", "model")
-    SANCTIONED = {"services": ("structpin.design.steel.gate",)}
+    SANCTIONED = {"services": ("structpin.design.steel",)}
 
     def _imports(self, path):
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))

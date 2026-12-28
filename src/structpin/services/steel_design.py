@@ -457,8 +457,6 @@ def correlated_mechanics_reference(project, member_id, force_states):
     """Same-station elastic stress references; not a code interaction or capacity check."""
     if not isinstance(force_states, (tuple, list)):
         raise SpaceProjectError("حالت‌های نیروی هم‌زمان باید دنباله‌ای از رکوردها باشند")
-    if not force_states:
-        return ()
     if member_id not in project.members:
         raise SpaceProjectError(f"عضو {member_id!r} در مدل نیست")
     record = project.steel_members.get(member_id)
@@ -491,6 +489,8 @@ def correlated_mechanics_reference(project, member_id, force_states):
     sz = record.get("section_modulus_z")
     sy = None if sy is None else _finite_positive_calculation(sy, "مدول مقطع حول y")
     sz = None if sz is None else _finite_positive_calculation(sz, "مدول مقطع حول z")
+    if not force_states:
+        return ()
     output = []
     for index, state in enumerate(force_states):
         if not isinstance(state, dict):
@@ -600,7 +600,7 @@ def design_member(project, member_id, names=None, capacity_source=None, registry
             ("مرجع تنش برشی", lambda: nominal_shear_stress_reference(project, member_id, demand)),
             ("مرجع تنش خمشی", lambda: nominal_flexural_stress_reference(project, member_id, demand)),
             ("مراجع نیروهای هم‌زمان", lambda: correlated_mechanics_reference(
-                project, member_id, env.force_states) if env.force_states else ()),
+                project, member_id, env.force_states)),
         )
         values = {}
         for label, calculate in diagnostics:
@@ -736,7 +736,7 @@ def steel_member_report_text(report, issues_text=""):
         )
     buckling = report.elastic_buckling or {}
     if buckling:
-        lines.extend(["", "## کمانش الاستیک ایده‌آل اویلر"])
+        lines.extend(["", "## کمانش الاستیک ایده‌آل اویلر (Pcr)", "- Pcr: مرجع مکانیکی، نه ظرفیت طراحی"])
         for axis in buckling.get("axes", ()):
             lines.append(
                 f"- محور {axis['axis']}: Pcr = "
