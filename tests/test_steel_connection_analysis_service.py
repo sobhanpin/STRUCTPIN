@@ -138,6 +138,32 @@ class SteelConnectionAnalysisServiceTests(unittest.TestCase):
             with self.assertRaises(SpaceProjectError):
                 analyze_steel_connection(project, "K1", shear_x_N=1000.0)
 
+    def test_service_rejects_response_with_forged_bolt_group_centroid(self):
+        project = self.project()
+        from structpin.design.steel.connection_geometry import geometry_from_dict
+        from structpin.design.steel.bolt_group_mechanics import analyze_elastic_bolt_group_combined
+        geometry = geometry_from_dict(project.steel_connections["K1"])
+        valid = analyze_elastic_bolt_group_combined(geometry, shear_x_N=1000.0)
+        forged_shear = replace(valid.shear_response, centroid_x_m=valid.shear_response.centroid_x_m + 0.01)
+        forged = replace(valid, shear_response=forged_shear)
+        with patch("structpin.services.steel_connection_analysis.analyze_elastic_bolt_group_combined",
+                   return_value=forged):
+            with self.assertRaises(SpaceProjectError):
+                analyze_steel_connection(project, "K1", shear_x_N=1000.0)
+
+    def test_service_rejects_response_with_forged_polar_sum(self):
+        project = self.project()
+        from structpin.design.steel.connection_geometry import geometry_from_dict
+        from structpin.design.steel.bolt_group_mechanics import analyze_elastic_bolt_group_combined
+        geometry = geometry_from_dict(project.steel_connections["K1"])
+        valid = analyze_elastic_bolt_group_combined(geometry, shear_x_N=1000.0)
+        forged_shear = replace(valid.shear_response, polar_sum_m2=valid.shear_response.polar_sum_m2 * 2.0)
+        forged = replace(valid, shear_response=forged_shear)
+        with patch("structpin.services.steel_connection_analysis.analyze_elastic_bolt_group_combined",
+                   return_value=forged):
+            with self.assertRaises(SpaceProjectError):
+                analyze_steel_connection(project, "K1", shear_x_N=1000.0)
+
     def test_unknown_connection_and_non_finite_load_are_rejected(self):
         project = self.project()
         with self.assertRaises(SpaceProjectError):
