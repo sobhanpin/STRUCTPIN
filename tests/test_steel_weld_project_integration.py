@@ -45,6 +45,19 @@ class SteelWeldProjectIntegrationTests(unittest.TestCase):
         self.assertIn("SHA-256 هندسه", output)
         self.assertIn("NOT_VERIFIABLE", output)
 
+    def test_combined_in_plane_and_out_of_plane_interaction_is_reported(self):
+        report = analyze_steel_weld_group(
+            make_project(), "W1",
+            axial_force_N=12000.0, moment_x_Nm=4300.0, moment_y_Nm=-2800.0,
+            shear_x_N=5000.0, shear_y_N=-3000.0, moment_z_Nm=1700.0,
+        )
+        self.assertAlmostEqual(report.in_plane_response.recovered_shear_x_N, 5000.0)
+        self.assertAlmostEqual(report.in_plane_response.recovered_shear_y_N, -3000.0)
+        self.assertAlmostEqual(report.in_plane_response.recovered_moment_z_Nm, 1700.0)
+        self.assertEqual(len(report.combined_endpoint_forces), 8)
+        self.assertGreater(report.maximum_combined_endpoint_force_N_per_m, 0.0)
+        self.assertIn("برآیند سه‌بعدی", steel_weld_group_report_text(report))
+
     def test_tampered_weld_geometry_is_rejected_by_project_validation(self):
         project = make_project()
         project.steel_weld_groups["W1"]["geometry_sha256"] = "0" * 64
