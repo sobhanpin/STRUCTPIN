@@ -50,10 +50,16 @@ def member_envelope(project, member_id, names=None):
     best = {}
     force_states = []
 
-    def consider(key, value, name, x, side, signed):
+    def consider(key, value, name, x, side, signed, prefer_later=False):
         candidate = value if signed else abs(value)
         current = best.get(key)
-        if current is None or candidate > current["_cmp"]:
+        # For tied absolute extrema (notably constant torsion), allow the caller
+        # to select the last station deterministically without changing the
+        # governing-value comparison for any other envelope component.
+        later_tie = (prefer_later and current is not None
+                     and candidate == current["_cmp"]
+                     and (x, side == "right") > (current["x"], current["side"] == "right"))
+        if current is None or candidate > current["_cmp"] or later_tie:
             best[key] = {**_entry(value, name, x, side), "_cmp": candidate}
 
     for name in names:
