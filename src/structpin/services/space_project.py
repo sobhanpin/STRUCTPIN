@@ -108,6 +108,7 @@ class SpaceProject:
         self.steel_members = {}
         self.concrete_sections = {}
         self.steel_connections = {}
+        self.steel_weld_groups = {}
         self.results = {}
 
     # ---------- اتصالات فولادی ----------
@@ -143,6 +144,31 @@ class SpaceProject:
         if name not in self.steel_connections:
             raise SpaceProjectError(f"اتصال فولادی {name!r} وجود ندارد")
         del self.steel_connections[name]
+
+    def add_steel_weld_group(self, name, member_id, section_id, segments, *, replace=False):
+        """Persist raw weld-line geometry tied to a project member and section."""
+        _name(name, "گروه جوش فولادی")
+        if not isinstance(replace, bool):
+            raise SpaceProjectError("پرچم replace باید بولی باشد")
+        if name in self.steel_weld_groups and not replace:
+            raise SpaceProjectError(f"گروه جوش {name!r} وجود دارد؛ برای ویرایش از replace=True استفاده کنید")
+        from structpin.design.steel.weld_group_out_of_plane import weld_group_geometry_dict
+        try:
+            if member_id not in self.members:
+                raise ValueError(f"عضو {member_id!r} در پروژه وجود ندارد")
+            if section_id not in self.sections:
+                raise ValueError(f"مقطع {section_id!r} در پروژه وجود ندارد")
+            if self.members[member_id].get("section") != section_id:
+                raise ValueError("مقطع گروه جوش با مقطع تخصیص‌یافته به عضو یکسان نیست")
+            record = weld_group_geometry_dict(member_id, section_id, segments)
+        except (TypeError, KeyError, ValueError, OverflowError) as exc:
+            raise SpaceProjectError(f"هندسه گروه جوش {name!r} معتبر نیست: {exc}") from exc
+        self.steel_weld_groups[name] = record
+
+    def remove_steel_weld_group(self, name):
+        if name not in self.steel_weld_groups:
+            raise SpaceProjectError(f"گروه جوش {name!r} وجود ندارد")
+        del self.steel_weld_groups[name]
 
     # ---------- مقاطع بتن و قوانین مصالح کاربر ----------
 
@@ -310,11 +336,16 @@ class SpaceProject:
             raise SpaceProjectError(f"عضو {member_id!r} رکورد فولاد دارد؛ ابتدا رکورد را حذف کنید یا حذف آبشاری را بپذیرید")
         connections = [
             name for name, record in self.steel_connections.items()
-            if record.get("member_id") == member_id
+            if isinstance(record, dict) and record.get("member_id") == member_id
         ]
-        if connections and not cascade:
+        weld_groups = [
+            name for name, record in self.steel_weld_groups.items()
+            if isinstance(record, dict) and record.get("member_id") == member_id
+        ]
+        if (connections or weld_groups) and not cascade:
+            dependencies = sorted(connections + weld_groups)
             raise SpaceProjectError(
-                f"عضو {member_id!r} اتصال فولادی دارد ({', '.join(sorted(connections))})؛ "
+                f"عضو {member_id!r} اتصال فولادی دارد ({', '.join(dependencies)})؛ "
                 "ابتدا اتصال را حذف کنید یا حذف آبشاری را بپذیرید"
             )
         used = [c for c, data in self.cases.items()
@@ -325,6 +356,8 @@ class SpaceProject:
         self.steel_members.pop(member_id, None)
         for name in connections:
             self.steel_connections.pop(name, None)
+        for name in weld_groups:
+            self.steel_weld_groups.pop(name, None)
         for c in used:
             self.cases[c]["udl"] = [r for r in self.cases[c]["udl"] if r[0] != member_id]
             self.cases[c]["points"] = [r for r in self.cases[c]["points"] if r[0] != member_id]
@@ -520,6 +553,26 @@ class SpaceProject:
                     if assigned and assigned != section_id:
                         warn("steel_connection_section_conflict", connection_name,
                              f"مقطع اتصال {section_id!r} با مقطع تخصیص‌یافتهٔ عضو {assigned!r} متفاوت است")
+        if not isinstance(self.steel_weld_groups, dict):
+            err("steel_weld_groups_invalid_container", "-",
+                "مجموعه گروه‌های جوش فولادی پروژه باید یک نگاشت باشد")
+        else:
+            for group_name, record in self.steel_weld_groups.items():
+                try:
+                    from structpin.design.steel.weld_group_out_of_plane import weld_group_geometry_from_dict
+                    _, member_id, section_id = weld_group_geometry_from_dict(record)
+                    if member_id not in self.members:
+                        err("steel_weld_group_missing_member", group_name,
+                            f"گروه جوش به عضو ناموجود {member_id!r} ارجاع دارد")
+                    elif section_id not in self.sections:
+                        err("steel_weld_group_missing_section", group_name,
+                            f"گروه جوش به مقطع ناموجود {section_id!r} ارجاع دارد")
+                    elif self.members[member_id].get("section") != section_id:
+                        err("steel_weld_group_section_conflict", group_name,
+                            "مقطع گروه جوش با مقطع تخصیص‌یافته به عضو یکسان نیست")
+                except (TypeError, KeyError, ValueError, OverflowError) as exc:
+                    err("steel_weld_group_invalid_record", group_name,
+                        f"سند هندسه گروه جوش نامعتبر یا دستکاری‌شده است: {exc}")
         clash = set(self.cases) & set(self.combinations)
         for n in sorted(clash):
             err("name_clash", n, f"نام {n!r} هم الگوی بار و هم ترکیب است")
@@ -859,6 +912,10 @@ class SpaceProject:
             definition["steel_connections"] = {
                 name: dict(record) for name, record in sorted(self.steel_connections.items())
             }
+        if self.steel_weld_groups:
+            definition["steel_weld_groups"] = {
+                name: dict(record) for name, record in sorted(self.steel_weld_groups.items())
+            }
         return definition
 
     def _core_definition(self):
@@ -974,6 +1031,16 @@ class SpaceProject:
                 concrete_law_points=record["concrete_law"],
                 steel_law_points=record.get("steel_law"),
             )
+        steel_weld_definitions = definition.get("steel_weld_groups", {})
+        if not isinstance(steel_weld_definitions, dict):
+            raise SpaceProjectError("بخش گروه‌های جوش فولادی در فایل پروژه معتبر نیست")
+        for name, record in steel_weld_definitions.items():
+            try:
+                from structpin.design.steel.weld_group_out_of_plane import weld_group_geometry_from_dict
+                segments, member_id, section_id = weld_group_geometry_from_dict(record)
+                project.add_steel_weld_group(name, member_id, section_id, segments)
+            except (TypeError, KeyError, ValueError, OverflowError) as exc:
+                raise SpaceProjectError(f"گروه جوش {name!r} معتبر نیست: {exc}") from exc
         steel_connection_definitions = definition.get("steel_connections", {})
         if not isinstance(steel_connection_definitions, dict):
             raise SpaceProjectError("بخش اتصالات فولادی در فایل پروژه معتبر نیست")
@@ -981,7 +1048,7 @@ class SpaceProject:
             project.add_steel_connection(name, record)
         if project.digest() != data["digest"]:
             normalized_definition = dict(definition)
-            for optional in ("concrete_sections", "steel_connections"):
+            for optional in ("concrete_sections", "steel_connections", "steel_weld_groups"):
                 if normalized_definition.get(optional) == {}:
                     normalized_definition.pop(optional)
             if sha256_text(strict_json(normalized_definition)) != project.digest():
