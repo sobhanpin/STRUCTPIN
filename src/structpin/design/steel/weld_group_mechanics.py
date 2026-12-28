@@ -157,7 +157,6 @@ def analyze_elastic_weld_group(
         # Exact integral of x*q_y - y*q_x along a straight segment.
         mean_r2 = (x1*x1 + y1*y1 + x1*dx + y1*dy
                    + (dx*dx + dy*dy) / 3.0)
-        mean_xy_cross = (x1*y2 - y1*x2)
         recovered_m_terms.append(length * (
             direct_y * (x1 + x2) / 2.0
             - direct_x * (y1 + y2) / 2.0
