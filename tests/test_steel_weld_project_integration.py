@@ -71,6 +71,12 @@ class SteelWeldProjectIntegrationTests(unittest.TestCase):
         project.remove_member("B1", cascade=True)
         self.assertNotIn("W1", project.steel_weld_groups)
 
+    def test_cascading_node_removal_also_removes_persisted_weld_group(self):
+        project = make_project()
+        project.remove_node("N1", cascade=True)
+        self.assertNotIn("B1", project.members)
+        self.assertNotIn("W1", project.steel_weld_groups)
+
     def test_analysis_rejects_non_finite_loads(self):
         with self.assertRaises(SpaceProjectError):
             analyze_steel_weld_group(make_project(), "W1", axial_force_N=float("inf"))
