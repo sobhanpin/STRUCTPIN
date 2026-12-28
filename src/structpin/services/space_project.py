@@ -291,7 +291,16 @@ class SpaceProject:
         using = [m for m, d in self.members.items() if node_id in (d["i"], d["j"])]
         if using and not cascade:
             raise SpaceProjectError(f"گره {node_id!r} در اعضای {', '.join(sorted(using))} استفاده شده است")
+        # Cascading node removal also removes every member-level design record;
+        # otherwise a persisted connection or weld group could reference a deleted member.
         for m in using:
+            self.steel_members.pop(m, None)
+            for connection_name, record in tuple(self.steel_connections.items()):
+                if isinstance(record, dict) and record.get("member_id") == m:
+                    self.steel_connections.pop(connection_name, None)
+            for group_name, record in tuple(self.steel_weld_groups.items()):
+                if isinstance(record, dict) and record.get("member_id") == m:
+                    self.steel_weld_groups.pop(group_name, None)
             del self.members[m]
         for case in self.cases.values():
             case["nodal"] = [r for r in case["nodal"] if r[0] != node_id]
