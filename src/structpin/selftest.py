@@ -148,19 +148,19 @@ def main(argv):
         idx = argv.index("--selftest-report")
         report_path = argv[idx + 1] if idx + 1 < len(argv) else None
     report = run_selftest(with_gui="--no-gui" not in argv)
-    text = json.dumps(report, ensure_ascii=False, indent=2)
+    # Keep the machine-readable report fully Unicode in UTF-8, but emit an
+    # ASCII-only console representation. Frozen Windows executables may inherit
+    # a cp1252 console even when PYTHONUTF8 is set by the parent process.
+    report_text = json.dumps(report, ensure_ascii=False, indent=2)
+    console_text = json.dumps(report, ensure_ascii=True, indent=2)
     if report_path:
-        with open(report_path, "w", encoding="utf-8") as fh:
-            fh.write(text)
+        with open(report_path, "w", encoding="utf-8", newline="\\n") as fh:
+            fh.write(report_text)
     if sys.stdout is not None:
-        # Windows frozen applications may inherit a legacy cp1252 console.
-        # The JSON report is already written as UTF-8; keep console output safe too.
         try:
-            sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
-        except (AttributeError, OSError, ValueError):
+            print(console_text)
+        except (UnicodeEncodeError, OSError):
+            # The report file is authoritative; a detached/no-console process
+            # must not fail merely because stdout is unavailable.
             pass
-        try:
-            print(text)
-        except UnicodeEncodeError:
-            sys.stdout.write(text.encode("utf-8", errors="backslashreplace").decode("ascii", errors="backslashreplace"))
     return 0 if report["all_ok"] else 1
