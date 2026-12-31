@@ -89,6 +89,18 @@ class ElasticBucklingReferenceTests(unittest.TestCase):
         with self.assertRaises(SpaceProjectError):
             slenderness(project, "C1")
 
+    def test_unrelated_invalid_optional_properties_do_not_suppress_euler_reference(self):
+        project = column()
+        project.materials["S"]["nu"] = 0.9
+        project.sections["S1"]["J"] = 0.0
+        project.steel_members["C1"]["end_torsion_restraint"] = "invalid"
+
+        result = elastic_buckling_reference(project, "C1")
+
+        self.assertEqual(len(result.axes), 2)
+        self.assertGreater(result.axes[0].ideal_critical_load_N, 0.0)
+        self.assertGreater(result.axes[1].ideal_critical_load_N, 0.0)
+
     def test_missing_steel_record_is_rejected(self):
         project = column()
         project.remove_steel_member("C1")
