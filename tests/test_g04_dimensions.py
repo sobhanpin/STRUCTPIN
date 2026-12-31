@@ -211,7 +211,7 @@ class UnknownPropertyAndMissingTest(unittest.TestCase):
         self.assertFalse(grade.is_complete())
 
     def test_missing_optional_property_does_not_block_completeness(self):
-        grade = SteelGrade("[تست]", "[تست]")
+        grade = SteelGrade("[تست]", "[تست]", is_test_data=True)
         for name in REQUIRED_MATERIAL_PROPERTIES:
             grade.add(name, bind_synthetic(name=name, value=1.0, unit=Q.QUANTITIES[_quantity_of(name)].canonical,
                                            label="synthetic.test"))
