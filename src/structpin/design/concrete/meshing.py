@@ -182,6 +182,27 @@ def _response_vector(response):
     )
 
 
+def _componentwise_relative_error(previous, current):
+    """Return the worst component-relative change without mixing physical units.
+
+    Resultants and tangent terms have different dimensions and magnitudes. A
+    single Euclidean norm can hide a large relative change in a small component
+    behind a large axial-force component, so each component is normalized by
+    its own pairwise magnitude before taking the maximum.
+    """
+    if len(previous) != len(current) or not previous:
+        raise ValueError("بردارهای پاسخ مش باید طول یکسان و غیرصفر داشته باشند")
+    errors = []
+    for old, new in zip(previous, current):
+        old_value = _finite(old, "مولفهٔ پاسخ مش قبلی")
+        new_value = _finite(new, "مولفهٔ پاسخ مش فعلی")
+        scale = max(abs(old_value), abs(new_value))
+        errors.append(0.0 if scale == 0.0 else _finite(
+            abs(new_value - old_value) / scale, "خطای نسبی مولفهٔ مش",
+        ))
+    return max(errors)
+
+
 def assess_polygon_mesh_convergence(
     section,
     concrete_law,
@@ -237,14 +258,7 @@ def assess_polygon_mesh_convergence(
 
     errors = [None]
     for previous, current in zip(vectors, vectors[1:]):
-        difference = _finite(
-            math.hypot(*(new - old for old, new in zip(previous, current))),
-            "اختلاف پاسخ دو مش",
-        )
-        previous_norm = _finite(math.hypot(*previous), "هنجار پاسخ مش قبلی")
-        current_norm = _finite(math.hypot(*current), "هنجار پاسخ مش فعلی")
-        scale = max(previous_norm, current_norm, math.ulp(1.0))
-        errors.append(_finite(difference / scale, "خطای نسبی مش"))
+        errors.append(_componentwise_relative_error(previous, current))
     converged = errors[-1] <= tolerance
     return MeshConvergenceReport(
         levels, tuple(responses), tuple(errors), tolerance, converged,
