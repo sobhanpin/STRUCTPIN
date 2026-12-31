@@ -3,6 +3,7 @@
 No code capacity or pass/fail verdict is produced by this service.
 """
 from dataclasses import dataclass
+import math
 
 from structpin.design.concrete import (
     PolygonConcreteSection,
@@ -163,14 +164,34 @@ def analyze_concrete_section(
     moment_curve_error = ""
     if moment_curvatures is not None:
         try:
-            laws = (concrete_law,) if steel_law is None else (concrete_law, steel_law)
-            lower_strain = max(law.points[0][0] for law in laws)
-            upper_strain = min(law.points[-1][0] for law in laws)
-            if not lower_strain < upper_strain:
-                raise ValueError("بازهٔ مشترک کرنش قوانین بتن و فولاد وجود ندارد")
-            curvature_values = tuple(moment_curvatures)
+            curvature_values = tuple(curvature_values for curvature_values in moment_curvatures)
             if not curvature_values or len(curvature_values) > 101:
                 raise ValueError("تعداد انحناهای منحنی باید بین ۱ تا ۱۰۱ باشد")
+            if moment_curvature_axis == "biaxial":
+                angle = float(moment_curvature_angle_rad)
+                direction = (math.cos(angle), math.sin(angle))
+            elif moment_curvature_axis == "x":
+                direction = (1.0, 0.0)
+            elif moment_curvature_axis == "y":
+                direction = (0.0, 1.0)
+            else:
+                raise ValueError("محور منحنی باید x، y یا biaxial باشد")
+
+            # Axial strain bounds must account for curvature at every fiber.
+            # Using material-law endpoints directly ignores the strain offset
+            # kx*dy-ky*dx and makes otherwise valid curves fail at their bracket.
+            all_fibers = tuple(fiber_section.fibers) + tuple(fiber_section.area_corrections)
+            lower_candidates, upper_candidates = [], []
+            for curvature in curvature_values:
+                kx, ky = curvature * direction[0], curvature * direction[1]
+                for fiber in all_fibers:
+                    offset = kx * fiber.y - ky * fiber.x
+                    lower_candidates.append(fiber.law.points[0][0] - offset)
+                    upper_candidates.append(fiber.law.points[-1][0] - offset)
+            lower_strain = max(lower_candidates)
+            upper_strain = min(upper_candidates)
+            if not lower_strain < upper_strain:
+                raise ValueError("بازهٔ کرنش محوری مشترک برای تمام الیاف و انحناهای منحنی وجود ندارد")
             if moment_curvature_axis == "biaxial":
                 moment_curve = trace_biaxial_moment_curvature(
                     fiber_section,
