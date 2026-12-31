@@ -155,9 +155,16 @@ def analyze_elastic_weld_group_out_of_plane(
     matrix = ((l0, iy_n, minus_ix_n),
               (iy_n, iyy_n, minus_ixy_n),
               (minus_ix_n, minus_ixy_n, ixx_n))
-    a, b_n, c_n = _solve3(
-        matrix, (p, mx / characteristic_length, my / characteristic_length)
-    )
+    if mx == 0.0 and my == 0.0:
+        # A load through the length centroid with no applied moments produces
+        # uniform line flow for equal stiffness per unit length. Use the exact
+        # closed form instead of solving a numerically unnecessary 3x3 system.
+        a = _finite(p / l0, "جریان یکنواخت نیروی محوری")
+        b_n = c_n = 0.0
+    else:
+        a, b_n, c_n = _solve3(
+            matrix, (p, mx / characteristic_length, my / characteristic_length)
+        )
     b, c = b_n / characteristic_length, c_n / characteristic_length
 
     endpoints, recovered = [], [0.0, 0.0, 0.0]
