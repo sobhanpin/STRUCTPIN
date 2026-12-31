@@ -735,14 +735,17 @@ def steel_member_report_text(report, issues_text=""):
             f"r = {value['radius_of_gyration_m']:.9g} m؛ حد مجاز NOT_VERIFIABLE"
         )
     buckling = report.elastic_buckling or {}
+    lines.extend(["", "## کمانش الاستیک ایده‌آل اویلر (Pcr)",
+                  "- Pcr فقط مرجع مکانیکی الاستیک است و ظرفیت طراحی/مقاومت عضو محسوب نمی‌شود."])
     if buckling:
-        lines.extend(["", "## کمانش الاستیک ایده‌آل اویلر (Pcr)", "- Pcr: مرجع مکانیکی، نه ظرفیت طراحی"])
         for axis in buckling.get("axes", ()):
             lines.append(
                 f"- محور {axis['axis']}: Pcr = "
                 f"{REGISTRY.convert(axis['ideal_critical_load_N'], 'N', 'kN'):.9g} kN؛ "
                 "مرجع مکانیکی است، نه ظرفیت طراحی."
             )
+    else:
+        lines.append("- Pcr: NOT_PROVIDED؛ اطلاعات لازم برای محاسبهٔ مرجع اویلر موجود یا معتبر نیست.")
     lines.extend(["", "## دلایل و موانع"])
     lines.extend(f"- {reason}" for reason in report.reasons)
     lines.extend(f"- {issue.message}" for issue in report.record_issues)
