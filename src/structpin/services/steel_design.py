@@ -606,7 +606,7 @@ def design_member(project, member_id, names=None, capacity_source=None, registry
         for label, calculate in diagnostics:
             try:
                 values[label] = calculate()
-            except (ValueError, TypeError, KeyError, OverflowError) as exc:
+            except (SpaceProjectError, ValueError, TypeError, KeyError, OverflowError) as exc:
                 # Optional mechanics references must not abort the member report
                 # when stored or user-supplied diagnostic inputs are malformed.
                 values[label] = None
