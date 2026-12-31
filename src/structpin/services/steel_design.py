@@ -259,17 +259,30 @@ def elastic_buckling_reference(project, member_id):
     record = project.steel_members.get(member_id)
     if record is None:
         raise SpaceProjectError(f"رکورد فولاد برای عضو {member_id!r} تعریف نشده است")
-    errors = [i for i in project.steel_member_issues()
-              if i.obj == member_id and i.severity == "error"]
-    if errors:
+    if not isinstance(record, dict):
+        raise SpaceProjectError("ساختار رکورد فولاد برای مرجع کمانش اویلر نامعتبر است")
+    required = ("section", "material", "reference", "effective_length_y", "effective_length_z")
+    missing = [key for key in required if key not in record]
+    if missing:
         raise SpaceProjectError(
-            "داده هندسی لازم یا خواص مرجع کمانش اویلر نامعتبر است: "
-            + "؛ ".join(i.message for i in errors)
+            "کلیدهای لازم برای مرجع کمانش اویلر موجود نیستند: " + "، ".join(missing)
         )
-    material = project.materials.get(record.get("material"))
-    section = project.sections.get(record.get("section"))
-    if material is None or section is None:
-        raise SpaceProjectError("مصالح یا مقطع رکورد فولاد در پروژه موجود نیست")
+    if record["reference"] != project.STEEL_REFERENCE:
+        raise SpaceProjectError("محور مرجع رکورد فولاد برای کمانش اویلر پشتیبانی نمی‌شود")
+    section_id, material_id = record["section"], record["material"]
+    if (not isinstance(section_id, str) or not section_id.strip()
+            or not isinstance(material_id, str) or not material_id.strip()):
+        raise SpaceProjectError("شناسهٔ مقطع و مصالح برای کمانش اویلر باید متن غیرخالی باشند")
+    member = project.members[member_id]
+    if member.get("section") != section_id or member.get("material") != material_id:
+        raise SpaceProjectError("ارجاع مقطع یا مصالح رکورد فولاد با عضو سازه‌ای همخوان نیست")
+    material = project.materials.get(material_id)
+    section = project.sections.get(section_id)
+    if not isinstance(material, dict) or not isinstance(section, dict):
+        raise SpaceProjectError("دادهٔ مصالح یا مقطع لازم برای کمانش اویلر موجود یا معتبر نیست")
+    # Euler's ideal elastic reference depends on E, A, Iy, Iz and the two
+    # effective lengths only. Do not let unrelated optional properties such
+    # as nu, J, or restraint flags suppress an otherwise valid reference.
     try:
         E_value, area_value = material["E"], section["A"]
         axis_inputs = tuple(
