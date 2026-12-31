@@ -97,6 +97,19 @@ class PolygonFiberMeshingTests(unittest.TestCase):
         self.assertTrue(report.converged)
         self.assertEqual(len(report.responses), 4)
 
+    def test_mesh_convergence_uses_componentwise_errors_without_unit_masking(self):
+        from structpin.design.concrete.meshing import _componentwise_relative_error
+        previous = (1.0e12, 1.0, 0.0, 2.0e8)
+        current = (1.0e12, 0.5, 0.0, 2.0e8)
+        self.assertAlmostEqual(
+            _componentwise_relative_error(previous, current), 0.5,
+        )
+        self.assertEqual(
+            _componentwise_relative_error((0.0, 0.0), (0.0, 0.0)), 0.0,
+        )
+        with self.assertRaises(ValueError):
+            _componentwise_relative_error((1.0,), (1.0, 2.0))
+
     def test_mesh_convergence_rejects_invalid_level_sequences_and_tolerance(self):
         section = PolygonConcreteSection(((0.0, 0.0), (1.0, 0.0), (0.0, 1.0)))
         for levels in ((1,), (2, 1), (0, 0), (0, 7), (False, 1)):
