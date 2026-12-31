@@ -592,7 +592,10 @@ def design_member(project, member_id, names=None, capacity_source=None, registry
     slenderness_reference = None
     axial_reference = shear_reference = flexural_reference = None
     correlated_reference = ()
-    if record is not None and not conflicts:
+    if record is not None:
+        # Validate each optional mechanics reference independently. A defect in
+        # one input (e.g. nu or J) must suppress only the dependent reference,
+        # not unrelated references such as Euler buckling.
         diagnostics = (
             ("مرجع لاغری", lambda: slenderness(project, member_id)),
             ("مرجع کمانش", lambda: elastic_buckling_reference(project, member_id).as_dict()),
