@@ -232,6 +232,9 @@ class NoHiddenCodeConstantsTest(unittest.TestCase):
         if path.as_posix().endswith("design/concrete/section_equilibrium.py"):
             # 3x3 mechanics solver dimensions, pivot/line-search controls and tolerances.
             allowed.update({3, 4, 16, 50, 64.0, 0.5, 1e-3})
+        if path.as_posix().endswith("design/steel/weld_group_mechanics.py"):
+            # Exact line-integral identities for a straight segment's second moments.
+            allowed.update({2.0, 3.0})
         if path.as_posix().endswith("design/steel/bolt_group_mechanics.py"):
             # 3x3 rigid-plate mechanics system and its pivoting/geometry constants.
             allowed.update({2.0, 3, 4, 64.0})
