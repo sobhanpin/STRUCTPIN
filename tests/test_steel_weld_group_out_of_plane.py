@@ -58,8 +58,10 @@ class OutOfPlaneWeldGroupTests(unittest.TestCase):
                     segments, axial_force_N=12000.0,
                     moment_x_Nm=4300.0*scale, moment_y_Nm=-2800.0*scale)
                 self.assertAlmostEqual(r.recovered_axial_N, 12000.0)
-                self.assertAlmostEqual(r.recovered_moment_x_Nm, 4300.0*scale)
-                self.assertAlmostEqual(r.recovered_moment_y_Nm, -2800.0*scale)
+                self.assertAlmostEqual(r.recovered_moment_x_Nm, 4300.0*scale,
+                                       delta=abs(4300.0*scale)*1e-12)
+                self.assertAlmostEqual(r.recovered_moment_y_Nm, -2800.0*scale,
+                                       delta=abs(2800.0*scale)*1e-12)
 
     def test_collinear_group_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "پایدار نیست"):
