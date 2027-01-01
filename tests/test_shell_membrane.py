@@ -1,0 +1,67 @@
+"""Regression tests for the three-node CST membrane element."""
+import math
+import unittest
+
+from structpin.fem.shell_membrane import triangle_membrane_stiffness
+from structpin.model.structural_model import ModelError
+
+
+class TriangleMembraneTest(unittest.TestCase):
+    def setUp(self):
+        self.coords = ((0.0, 0.0), (2.0, 0.0), (0.0, 1.0))
+        self.kw = dict(elastic_modulus=200.0e9, poisson_ratio=0.25, thickness=0.2)
+
+    def test_stiffness_is_symmetric_and_finite(self):
+        k = triangle_membrane_stiffness(self.coords, **self.kw)
+        self.assertEqual((len(k), len(k[0])), (6, 6))
+        for i in range(6):
+            for j in range(6):
+                self.assertTrue(math.isfinite(k[i][j]))
+                self.assertAlmostEqual(k[i][j], k[j][i], places=7)
+
+    def test_reversing_node_order_preserves_physical_stiffness(self):
+        k1 = triangle_membrane_stiffness(self.coords, **self.kw)
+        k2 = triangle_membrane_stiffness((self.coords[0], self.coords[2], self.coords[1]), **self.kw)
+        # Reversal swaps nodes 2 and 3, so compare after the same DOF permutation.
+        permutation = (0, 1, 4, 5, 2, 3)
+        for i in range(6):
+            for j in range(6):
+                self.assertAlmostEqual(k1[i][j], k2[permutation[i]][permutation[j]], places=6)
+
+    def test_three_rigid_body_modes_have_zero_strain_energy(self):
+        k = triangle_membrane_stiffness(self.coords, **self.kw)
+        modes = (
+            (1, 0, 1, 0, 1, 0),
+            (0, 1, 0, 1, 0, 1),
+            (0, 0, -1, 2, -1, 0),
+        )
+        for u in modes:
+            ku = [sum(k[i][j] * u[j] for j in range(6)) for i in range(6)]
+            self.assertLess(max(abs(v) for v in ku), 1e-6)
+
+    def test_uniform_extension_matches_closed_form_energy(self):
+        k = triangle_membrane_stiffness(self.coords, **self.kw)
+        # u = epsilon*x, v = 0 gives constant eps_x and zero shear.
+        epsilon = 1.0e-5
+        u = tuple(v for x, _ in self.coords for v in (epsilon * x, 0.0))
+        energy = 0.5 * sum(u[i] * sum(k[i][j] * u[j] for j in range(6)) for i in range(6))
+        area = 1.0
+        expected = 0.5 * self.kw["elastic_modulus"] * self.kw["thickness"] * area * epsilon**2
+        self.assertAlmostEqual(energy / expected, 1.0, places=12)
+
+    def test_invalid_and_degenerate_inputs_are_rejected(self):
+        bad = [
+            (((0, 0), (1, 0), (2, 0)), self.kw),
+            (((0, 0), (1, 0)), self.kw),
+            (((0, 0), (1, 0), (0, 1)), dict(self.kw, thickness=0)),
+            (((0, 0), (1, 0), (0, 1)), dict(self.kw, poisson_ratio=1.0)),
+            (((0, 0), (1, 0), (0, 1)), dict(self.kw, elastic_modulus=float("inf"))),
+        ]
+        for coords, kwargs in bad:
+            with self.subTest(coords=coords, kwargs=kwargs):
+                with self.assertRaises(ModelError):
+                    triangle_membrane_stiffness(coords, **kwargs)
+
+
+if __name__ == "__main__":
+    unittest.main()
