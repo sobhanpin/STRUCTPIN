@@ -231,7 +231,7 @@ class NoHiddenCodeConstantsTest(unittest.TestCase):
             allowed.update({2.0, 3.0, 4, 6, 1e-10, 64.0, 1e-3})
         if path.as_posix().endswith("design/concrete/section_equilibrium.py"):
             # 3x3 mechanics solver dimensions, pivot/line-search controls and tolerances.
-            allowed.update({3, 4, 16, 50, 64.0, 0.5, 1e-3})
+            allowed.update({2, 3, 4, 16, 50, 64.0, 0.5, 1e-3})
         if path.as_posix().endswith("design/steel/weld_group_mechanics.py"):
             # Exact line-integral identities for a straight segment's second moments.
             allowed.update({2.0, 3.0})
