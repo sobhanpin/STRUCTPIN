@@ -62,11 +62,12 @@ class WeldOutOfPlaneResponse:
     )
 
 
-def _integrals(segment, cx, cy):
+def _integrals(segment, cx, cy, length=None):
     """Return exact integrals of 1, y, -x, y², -xy, x² over one line."""
     x0, y0 = segment.x1_m - cx, segment.y1_m - cy
-    dx, dy = segment.x2_m - segment.x1_m, segment.y2_m
-    length = math.hypot(dx, dy)
+    dx, dy = segment.x2_m - segment.x1_m, segment.y2_m - segment.y1_m
+    if length is None:
+        length = math.hypot(dx, dy)
     # Uniform line parameter t in [0, 1]; polynomial averages are exact.
     avg_x = x0 + dx / 2.0
     avg_y = y0 + dy / 2.0
@@ -75,7 +76,6 @@ def _integrals(segment, cx, cy):
     avg_xy = x0*y0 + (x0*dy + y0*dx)/2.0 + dx*dy/3.0
     return (length, length*avg_y, -length*avg_x,
             length*avg_y2, -length*avg_xy, length*avg_x2)
-
 
 def _solve3(matrix, rhs):
     """Gaussian elimination with scaled pivoting; reject singular geometry."""
@@ -140,10 +140,14 @@ def analyze_elastic_weld_group_out_of_plane(
     cx = math.fsum(l*(s.x1_m+s.x2_m)/2 for s, l in zip(normalized, lengths))/total
     cy = math.fsum(l*(s.y1_m+s.y2_m)/2 for s, l in zip(normalized, lengths))/total
 
-    sums = [math.fsum(row[i] for row in
-                      (_integrals(s, cx, cy) for s in normalized))
-            for i in range(6)]
+    integrals = tuple(
+        _integrals(segment, cx, cy, length)
+        for segment, length in zip(normalized, lengths)
+    )
+    sums = [math.fsum(row[i] for row in integrals) for i in range(6)]
     l0, iy, minus_ix, iyy, minus_ixy, ixx = sums
+    if l0 != total:
+        raise ValueError("طول انتگرالی گروه جوش با طول هندسی اعتبارسنجی‌شده برابر نیست")
     # The raw matrix mixes L, L^2 and L^3 terms. Solve in normalized
     # coordinates so a global pivot tolerance does not reject valid scales.
     characteristic_length = max(lengths)
@@ -172,10 +176,9 @@ def analyze_elastic_weld_group_out_of_plane(
     b, c = b_n / characteristic_length, c_n / characteristic_length
 
     endpoints, recovered = [], [0.0, 0.0, 0.0]
-    for segment in normalized:
+    for segment, row in zip(normalized, integrals):
         x1, y1 = segment.x1_m-cx, segment.y1_m-cy
         x2, y2 = segment.x2_m-cx, segment.y2_m-cy
-        row = _integrals(segment, cx, cy)
         recovered[0] += a*row[0] + b*row[1] + c*row[2]
         recovered[1] += a*row[1] + b*row[3] + c*row[4]
         recovered[2] += a*row[2] + b*row[4] + c*row[5]

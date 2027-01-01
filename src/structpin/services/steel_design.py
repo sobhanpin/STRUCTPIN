@@ -757,6 +757,7 @@ def steel_member_report_text(report, issues_text=""):
         )
     buckling = report.elastic_buckling or {}
     lines.extend(["", "## کمانش الاستیک ایده‌آل اویلر (Pcr)",
+                  "Pcr",
                   "- Pcr فقط مرجع مکانیکی الاستیک است و ظرفیت طراحی/مقاومت عضو محسوب نمی‌شود."])
     if buckling:
         for axis in buckling.get("axes", ()):

@@ -243,7 +243,7 @@ class NoHiddenCodeConstantsTest(unittest.TestCase):
             allowed.update({2.0})
         if path.as_posix().endswith("design/steel/weld_group_out_of_plane.py"):
             # Exact straight-line integration identities and scaled-pivot tolerance.
-            allowed.update({0.0, 0.5, 1.0, 2.0, 3.0, 4.0, 6, 1e-12})
+            allowed.update({0.0, 0.5, 1.0, 2.0, 3.0, 4.0, 2, 3, 4, 6, 1e-12})
         found = []
         for node in ast.walk(tree):
             if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) \

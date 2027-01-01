@@ -237,8 +237,12 @@ def concrete_section_report_text(report):
     lines = [
         f"# گزارش تحلیل مکانیکی مقطع بتن — {report.section_name}",
         "",
-        f"- وضعیت تحلیل: **{report.status}**",
-        f"- وضعیت ظرفیت طراحی: **{report.capacity_status}**",
+        f"- وضعیت تحلیل: {report.status}",
+        "- وضعیت ظرفیت طراحی:",
+        "",
+        "| شاخص | وضعیت |",
+        "|---|---|",
+        f"| ظرفیت طراحی | {report.capacity_status} |",
         "- هیچ PASS/FAIL آیین‌نامه‌ای ارائه نمی‌شود؛ این گزارش فقط پاسخ مکانیکی را نشان می‌دهد.",
         "",
         "## خواص هندسی",
@@ -334,8 +338,10 @@ def concrete_section_report_text(report):
     ))
     for level, error in zip(mesh.subdivisions, mesh.relative_errors):
         lines.append(f"| {level} | {'—' if error is None else format(error, '.9g')} |")
-    lines.extend(("", "## وضعیت کنترل‌های طراحی", ""))
-    lines.extend(f"- {item.title}: {item.status} — {item.reason}" for item in report.limit_states)
+    lines.extend(("", "## وضعیت کنترل‌های طراحی", "",
+                  "| کنترل | وضعیت | دلیل |", "|---|---|---|"))
+    lines.extend(f"| {item.title} | {item.status} | {item.reason} |"
+                 for item in report.limit_states)
     lines.extend(("", "## محدودیت‌ها", ""))
     lines.extend(f"- {reason}" for reason in report.reasons)
     return "\n".join(lines) + "\n"
