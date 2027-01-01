@@ -60,10 +60,13 @@ def _find_fonts():
 
 
 def _shape(text):
-    """شکل‌دهی و جهت‌دهی متن فارسی برای نمایش صحیح در PDF؛ عدد و متن لاتین بدون تغییر می‌مانند."""
+    """شکل‌دهی فارسی با حفظ مرز قطعات لاتین برای استخراج متن PDF."""
+    import re
     import arabic_reshaper
     from bidi.algorithm import get_display
-    return get_display(arabic_reshaper.reshape(str(text)))
+    value = str(text)
+    value = re.sub(r"[A-Za-z][A-Za-z0-9_./:+-]*", lambda m: "\\u200e" + m.group(0) + "\\u200e", value)
+    return get_display(arabic_reshaper.reshape(value))
 
 
 class _Styles:
