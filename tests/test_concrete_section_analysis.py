@@ -1,5 +1,6 @@
 import os
 import tempfile
+import unicodedata
 import unittest
 
 from pypdf import PdfReader
@@ -114,6 +115,7 @@ class ConcreteSectionAnalysisServiceTests(unittest.TestCase):
             with open(path, "rb") as handle:
                 self.assertTrue(handle.read(5) == b"%PDF-")
             extracted = "\\n".join(page.extract_text() or "" for page in PdfReader(path).pages)
+            extracted = unicodedata.normalize("NFKC", extracted)
             self.assertIn("NOT_VERIFIABLE", extracted)
             self.assertIn("گزارش تحلیل مکانیکی مقطع بتن", extracted)
 

@@ -661,6 +661,7 @@ def steel_member_report_text(report, issues_text=""):
     """Markdown report for a steel member; NOT_VERIFIABLE remains explicit."""
     lines = [
         f"# گزارش طراحی/مکانیک عضو فولادی: {report.member}",
+        f"Member ID: {report.member}",
         "",
         f"- کامل بودن داده‌های عضو و پوشش تقاضا: {report.complete}",
         f"- کامل بودن کنترل ظرفیت همهٔ حالت‌های حدی: {report.capacity_complete}",
