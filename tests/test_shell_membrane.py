@@ -278,5 +278,23 @@ class TriangleMembraneTest(unittest.TestCase):
             )
 
 
+    def test_2d_mesh_solver_accepts_one_shot_element_iterables(self):
+        from structpin.fem.shell_membrane import (
+            assemble_triangle_membrane_2d, solve_triangle_membrane_2d,
+        )
+        nodes = {1: (0.0, 0.0), 2: (1.0, 0.0), 3: (0.0, 1.0)}
+        elements = ((1, 2, 3),)
+        _, rows = assemble_triangle_membrane_2d(nodes, elements, **self.kw)
+        target = (0.0, 0.0, 1.0e-4, 0.0, 0.0, 2.0e-4)
+        force = [sum(value * target[j] for j, value in row.items()) for row in rows]
+        result = solve_triangle_membrane_2d(
+            nodes, iter(elements), **self.kw,
+            nodal_loads={2: (force[2], 0.0), 3: (force[4], force[5])},
+            restraints={1: (True, True), 2: (False, True)},
+        )
+        self.assertAlmostEqual(result["displacements"][2][0], target[2], delta=1e-12)
+        self.assertAlmostEqual(result["displacements"][3][1], target[5], delta=1e-12)
+
+
 if __name__ == "__main__":
     unittest.main()
