@@ -307,3 +307,32 @@ def solve_triangle_dkt_mesh(node_coordinates, elements, *, elastic_modulus,
             local,elastic_modulus=elastic_modulus,poisson_ratio=poisson_ratio,thickness=thickness)
         results[ei]={"curvature":curv,"moments":mom}
     return {"node_ids":node_ids,"displacements":disp,"reactions":react,"element_results":results}
+
+
+def triangle_dkt_uniform_pressure_load(coordinates, pressure):
+    """Consistent nodal load for constant transverse pressure on a DKT triangle.
+
+    Pressure is force/area in the local positive-w direction. The standard
+    linear triangular interpolation of transverse displacement gives p*A/3
+    at each vertex and zero nodal moments. Returns nine components ordered
+    (Fz, Mx, My) per node. This is a transverse plate load, not a 3D shell
+    traction transformation.
+    """
+    try:
+        points=tuple(tuple(float(v) for v in point) for point in coordinates)
+        p=float(pressure)
+    except (TypeError,ValueError,OverflowError) as exc:
+        raise ModelError("DKT pressure and coordinates must be numeric") from exc
+    if len(points)!=3 or any(len(point)!=2 for point in points) or not math.isfinite(p):
+        raise ModelError("DKT pressure requires three finite 2D points and finite pressure")
+    if not all(math.isfinite(v) for point in points for v in point):
+        raise ModelError("DKT pressure coordinates must be finite")
+    (x1,y1),(x2,y2),(x3,y3)=points
+    twice_area=(x2-x1)*(y3-y1)-(x3-x1)*(y2-y1)
+    area=abs(twice_area)*0.5
+    if not math.isfinite(area) or area<=0.0:
+        raise ModelError("DKT pressure triangle is degenerate or unrepresentable")
+    nodal=p*area/3.0
+    if not math.isfinite(nodal):
+        raise ModelError("DKT pressure load exceeds float64 range")
+    return (nodal,0.0,0.0,nodal,0.0,0.0,nodal,0.0,0.0)

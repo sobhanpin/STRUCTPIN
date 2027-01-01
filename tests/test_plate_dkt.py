@@ -63,5 +63,21 @@ class DKTPlateTest(unittest.TestCase):
             triangle_dkt_bending_response(self.coords,(0.0,)*9,**self.kw,natural_coordinates=(2,2))
 
 
+    def test_uniform_pressure_load_conserves_resultant(self):
+        from structpin.fem.plate_dkt import triangle_dkt_uniform_pressure_load
+        load=triangle_dkt_uniform_pressure_load(self.coords,12.0)
+        self.assertEqual(len(load),9)
+        self.assertAlmostEqual(sum(load[0::3]),12.0*1.0,places=12)
+        self.assertEqual(load[1::3],(0.0,0.0,0.0))
+        self.assertEqual(load[2::3],(0.0,0.0,0.0))
+
+    def test_pressure_load_rejects_degenerate_geometry_and_overflow(self):
+        from structpin.fem.plate_dkt import triangle_dkt_uniform_pressure_load
+        with self.assertRaises(ModelError):
+            triangle_dkt_uniform_pressure_load(((0,0),(1,0),(2,0)),1.0)
+        with self.assertRaises(ModelError):
+            triangle_dkt_uniform_pressure_load(self.coords,float("inf"))
+
+
 if __name__=="__main__":
     unittest.main()
