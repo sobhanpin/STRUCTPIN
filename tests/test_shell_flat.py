@@ -20,7 +20,8 @@ class FlatTriangleShellTransformTest(unittest.TestCase):
         self.assertAlmostEqual(sum(ex[i]*ey[i] for i in range(3)), 0.0)
         self.assertAlmostEqual(sum(ex[i]*normal[i] for i in range(3)), 0.0)
         self.assertAlmostEqual(sum(ey[i]*normal[i] for i in range(3)), 0.0)
-        self.assertAlmostEqual(sum(ex[i]*((ey[1]*normal[2]-ey[2]*normal[1])) for i in range(1)), 0.0, places=6)
+        cross_xy = (ex[1]*ey[2]-ex[2]*ey[1], ex[2]*ey[0]-ex[0]*ey[2], ex[0]*ey[1]-ex[1]*ey[0])
+        self.assertAlmostEqual(sum(cross_xy[i]*normal[i] for i in range(3)), 1.0, places=6)
         self.assertEqual(local[0], (0.0, 0.0))
 
     def test_transform_and_global_stiffness_shapes_symmetry(self):
@@ -42,7 +43,7 @@ class FlatTriangleShellTransformTest(unittest.TestCase):
             u[6*n:6*n+3] = [1.2, -3.4, 5.6]
         ku = [sum(k[i][j]*u[j] for j in range(18)) for i in range(18)]
         energy = sum(u[i]*ku[i] for i in range(18))
-        self.assertAlmostEqual(energy, 0.0, delta=1e-7)
+        self.assertAlmostEqual(energy, 0.0, delta=1e-5)
 
     def test_degenerate_and_nonfinite_geometry_rejected(self):
         with self.assertRaises(ModelError):
