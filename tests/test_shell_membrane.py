@@ -63,7 +63,7 @@ class TriangleMembraneTest(unittest.TestCase):
                     triangle_membrane_stiffness(coords, **kwargs)
 
 
-def test_affine_displacement_recovers_constant_plane_stress(self):
+    def test_affine_displacement_recovers_constant_plane_stress(self):
         eps_x, eps_y, gamma_xy = 1.2e-4, -0.4e-4, 0.7e-4
         flat = tuple(value for x, y in self.coords for value in
                      (eps_x*x + gamma_xy*y, eps_y*y + gamma_xy*x))
