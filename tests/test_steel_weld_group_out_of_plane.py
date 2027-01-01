@@ -19,6 +19,10 @@ class OutOfPlaneWeldGroupTests(unittest.TestCase):
 
     def test_uniform_axial_force_recovers_equilibrium(self):
         r = analyze_elastic_weld_group_out_of_plane(self.rectangle(), axial_force_N=12000.0)
+        self.assertAlmostEqual(r.total_length_m, 6.0, msg=repr(r))
+        self.assertAlmostEqual(r.coefficients[0], 2000.0, msg=repr(r))
+        self.assertEqual(r.coefficients[1:], (0.0, 0.0), msg=repr(r))
+        self.assertTrue(all(item.force_z_N_per_m == 2000.0 for item in r.endpoint_forces), repr(r))
         self.assertAlmostEqual(r.recovered_axial_N, 12000.0)
         self.assertAlmostEqual(r.recovered_moment_x_Nm, 0.0, delta=1e-9)
         self.assertAlmostEqual(r.recovered_moment_y_Nm, 0.0, delta=1e-9)
