@@ -65,7 +65,7 @@ def _shape(text):
     import arabic_reshaper
     from bidi.algorithm import get_display
     value = str(text)
-    value = re.sub(r"[A-Za-z][A-Za-z0-9_./:+-]*", lambda m: chr(0x200e) + m.group(0) + chr(0x200e), value)
+    value = re.sub(r"[A-Za-z][A-Za-z0-9_./:+-]*(?:\s+[A-Za-z][A-Za-z0-9_./:+-]*)*", lambda m: chr(0x200e) + m.group(0) + chr(0x200e), value)
     return get_display(arabic_reshaper.reshape(value))
 
 
