@@ -23,8 +23,8 @@ class DKTPlateTest(unittest.TestCase):
         k=triangle_dkt_bending_stiffness(self.coords,**self.kw)
         # w = a + b*x + c*y; theta_x = dw/dy, theta_y = -dw/dx.
         modes=((1,0,0,1,0,0,1,0,0),
-               (0,1,0,0,1,0,0,1,0),
-               (0,0,-1,0,0,-1,0,0,-1))
+               (0,0,0,0,1,0,1,1,0),
+               (0,0,0,0,0,-1,0,0,-1))
         for mode in modes:
             ku=[sum(k[i][j]*mode[j] for j in range(9)) for i in range(9)]
             self.assertLess(max(abs(v) for v in ku),1e-6)

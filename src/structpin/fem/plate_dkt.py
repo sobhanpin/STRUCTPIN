@@ -161,9 +161,9 @@ def triangle_dkt_bending_stiffness(coordinates, *, elastic_modulus, poisson_rati
     # Three-point exact rule for quadratic polynomials on the reference triangle.
     for xi,eta in ((1.0/6.0,1.0/6.0),(2.0/3.0,1.0/6.0),(1.0/6.0,2.0/3.0)):
         _,_,hxx,hxy,hyx,hyy = _rotation_interpolation(xi,eta,coeffs)
-        bx = tuple((y31*hxx[j]+y12*hxy[j])/det_j for j in range(9))
-        by = tuple((-x31*hyy[j]-x12*hyx[j])/det_j for j in range(9))
-        bxy = tuple((-x31*hxx[j]-x12*hxy[j]+y31*hyx[j]+y12*hyy[j])/det_j
+        bx = tuple(-(y31*hxx[j]+y12*hxy[j])/det_j for j in range(9))
+        by = tuple(-(-x31*hyy[j]-x12*hyx[j])/det_j for j in range(9))
+        bxy = tuple(-(-x31*hxx[j]-x12*hxy[j]+y31*hyx[j]+y12*hyy[j])/det_j
                     for j in range(9))
         B = (bx,by,bxy)
         weight = abs(det_j)/6.0
@@ -205,9 +205,9 @@ def triangle_dkt_bending_response(coordinates, displacements, *, elastic_modulus
     x12,y12=x1-x2,y1-y2
     _,_,hxx,hxy,hyx,hyy=_rotation_interpolation(xi,eta,coeffs)
     B=(
-        tuple((y31*hxx[j]+y12*hxy[j])/det_j for j in range(9)),
-        tuple((-x31*hyy[j]-x12*hyx[j])/det_j for j in range(9)),
-        tuple((-x31*hxx[j]-x12*hxy[j]+y31*hyx[j]+y12*hyy[j])/det_j for j in range(9)),
+        tuple(-(y31*hxx[j]+y12*hxy[j])/det_j for j in range(9)),
+        tuple(-(-x31*hyy[j]-x12*hyx[j])/det_j for j in range(9)),
+        tuple(-(-x31*hxx[j]-x12*hxy[j]+y31*hyx[j]+y12*hyy[j])/det_j for j in range(9)),
     )
     curvature=tuple(sum(B[i][j]*u[j] for j in range(9)) for i in range(3))
     factor=E*h**3/(12.0*(1.0-nu*nu))
