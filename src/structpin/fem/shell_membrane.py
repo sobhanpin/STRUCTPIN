@@ -81,3 +81,48 @@ def triangle_membrane_stiffness(coordinates, *, elastic_modulus, poisson_ratio, 
             stiffness[i][j] = value
             stiffness[j][i] = value
     return stiffness
+
+
+def triangle_membrane_response(
+    coordinates, displacements, *, elastic_modulus, poisson_ratio, thickness
+):
+    """Return constant CST strain, plane-stress stress and membrane resultants.
+
+    Returns (strain, stress, resultants), with strain components (epsilon_x,
+    epsilon_y, gamma_xy), stress components (sigma_x, sigma_y, tau_xy), and
+    resultants equal to stress times thickness. Displacements use the DOF order
+    (u1, v1, u2, v2, u3, v3). This is elastic response recovery, not a design
+    capacity or code-compliance check.
+    """
+    # Keep the element stiffness routine as the single input/geometry gate.
+    triangle_membrane_stiffness(
+        coordinates, elastic_modulus=elastic_modulus,
+        poisson_ratio=poisson_ratio, thickness=thickness
+    )
+    try:
+        u = tuple(float(value) for value in displacements)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ModelError("triangle displacements must contain six finite numbers") from exc
+    if len(u) != 6 or not all(math.isfinite(value) for value in u):
+        raise ModelError("triangle displacements must contain six finite numbers")
+    points = tuple(tuple(float(value) for value in point) for point in coordinates)
+    (x1, y1), (x2, y2), (x3, y3) = points
+    twice_area = (x2-x1)*(y3-y1) - (x3-x1)*(y2-y1)
+    b = (y2-y3, y3-y1, y1-y2)
+    c = (x3-x2, x1-x3, x2-x1)
+    inv = 1.0 / twice_area
+    B = (
+        (b[0]*inv, 0.0, b[1]*inv, 0.0, b[2]*inv, 0.0),
+        (0.0, c[0]*inv, 0.0, c[1]*inv, 0.0, c[2]*inv),
+        (c[0]*inv, b[0]*inv, c[1]*inv, b[1]*inv, c[2]*inv, b[2]*inv),
+    )
+    strain = tuple(sum(B[i][j]*u[j] for j in range(6)) for i in range(3))
+    E, nu, t = float(elastic_modulus), float(poisson_ratio), float(thickness)
+    factor = E / (1.0 - nu*nu)
+    D = ((factor, factor*nu, 0.0), (factor*nu, factor, 0.0),
+         (0.0, 0.0, factor*(1.0-nu)*0.5))
+    stress = tuple(sum(D[i][j]*strain[j] for j in range(3)) for i in range(3))
+    resultants = tuple(value*t for value in stress)
+    if not all(math.isfinite(value) for values in (strain, stress, resultants) for value in values):
+        raise ModelError("triangle membrane response exceeds float64 range")
+    return strain, stress, resultants

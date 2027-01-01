@@ -2,7 +2,7 @@
 import math
 import unittest
 
-from structpin.fem.shell_membrane import triangle_membrane_stiffness
+from structpin.fem.shell_membrane import triangle_membrane_response, triangle_membrane_stiffness
 from structpin.model.structural_model import ModelError
 
 
@@ -65,3 +65,27 @@ class TriangleMembraneTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_affine_displacement_recovers_constant_plane_stress(self):
+        eps_x, eps_y, gamma_xy = 1.2e-4, -0.4e-4, 0.7e-4
+        flat = tuple(value for x, y in self.coords for value in
+                     (eps_x*x + gamma_xy*y, eps_y*y + gamma_xy*x))
+        strain, stress, resultants = triangle_membrane_response(self.coords, flat, **self.kw)
+        self.assertAlmostEqual(strain[0], eps_x, places=14)
+        self.assertAlmostEqual(strain[1], eps_y, places=14)
+        self.assertAlmostEqual(strain[2], gamma_xy, places=14)
+        E, nu, t = self.kw["elastic_modulus"], self.kw["poisson_ratio"], self.kw["thickness"]
+        factor = E / (1.0 - nu*nu)
+        expected = (factor*(eps_x + nu*eps_y), factor*(nu*eps_x + eps_y),
+                    factor*(1.0-nu)*gamma_xy/2.0)
+        for actual, reference in zip(stress, expected):
+            self.assertAlmostEqual(actual/reference, 1.0, places=12)
+        for actual, reference in zip(resultants, expected):
+            self.assertAlmostEqual(actual/(reference*t), 1.0, places=12)
+
+    def test_response_rejects_bad_displacement_vector(self):
+        bad = ((0.0,)*5, (0.0,)*7, (0.0, 0.0, 0.0, 0.0, 0.0, float("nan")))
+        for values in bad:
+            with self.subTest(values=values):
+                with self.assertRaises(ModelError):
+                    triangle_membrane_response(self.coords, values, **self.kw)
