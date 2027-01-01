@@ -14,7 +14,6 @@ try:
     suite = unittest.defaultTestLoader.discover(
         start_dir=str(ROOT / "tests"),
         pattern="test*.py",
-        top_level_dir=str(ROOT),
     )
     result = unittest.TextTestRunner(stream=sys.stdout, verbosity=2, buffer=False).run(suite)
     raise SystemExit(0 if result.wasSuccessful() else 1)

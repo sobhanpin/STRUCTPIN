@@ -117,6 +117,8 @@ class WindowsWorkflowTest(unittest.TestCase):
     def test_windows_suite_uses_bounded_diagnostic_runner(self):
         runner = (ROOT / "packaging" / "run_tests.py").read_text(encoding="utf-8")
         self.assertIn("dump_traceback_later(300, repeat=True)", runner)
+        self.assertIn('start_dir=str(ROOT / "tests")', runner)
+        self.assertNotIn("top_level_dir=", runner)
         self.assertIn("timeout-minutes: 30", self.text)
         self.assertIn("packaging/run_tests.py", self.text)
 
