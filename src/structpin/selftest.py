@@ -138,7 +138,7 @@ def run_selftest(workdir=None, *, with_gui=True, progress_path=None):
             }
             path = os.fspath(progress_path)
             os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-            with open(path, "w", encoding="utf-8", newline="\\n") as fh:
+            with open(path, "w", encoding="utf-8", ) as fh:
                 json.dump(snapshot, fh, ensure_ascii=False, indent=2)
 
     _check(results, "analysis", analysis, write_progress)
@@ -175,7 +175,7 @@ def main(argv):
     report_text = json.dumps(report, ensure_ascii=False, indent=2)
     console_text = json.dumps(report, ensure_ascii=True, indent=2)
     if report_path:
-        with open(report_path, "w", encoding="utf-8", newline="\\n") as fh:
+        with open(report_path, "w", encoding="utf-8", ) as fh:
             fh.write(report_text)
     if sys.stdout is not None:
         try:
