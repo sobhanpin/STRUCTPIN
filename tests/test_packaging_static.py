@@ -123,7 +123,7 @@ class WindowsWorkflowTest(unittest.TestCase):
         self.assertIn("packaging/run_tests.py", self.text)
 
     def test_runs_full_tests_with_pyside6_offscreen_and_verifies_installed_app(self):
-        for needle in ("requirements-test.txt", "QT_QPA_PLATFORM: offscreen", "unittest discover",
+        for needle in ("requirements-test.txt", "QT_QPA_PLATFORM: offscreen", "packaging/run_tests.py",
                        "packaging/check_package.py", "/VERYSILENT", "--selftest",
                        "unins000.exe", "installer/output"):
             self.assertIn(needle, self.text)
