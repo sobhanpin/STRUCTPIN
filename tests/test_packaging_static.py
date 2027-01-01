@@ -114,6 +114,12 @@ class WindowsWorkflowTest(unittest.TestCase):
         self.assertIn("runs-on: windows-latest", self.text)
         self.assertIn('python-version: "3.12"', self.text)
 
+    def test_windows_suite_uses_bounded_diagnostic_runner(self):
+        runner = (ROOT / "packaging" / "run_tests.py").read_text(encoding="utf-8")
+        self.assertIn("dump_traceback_later(300, repeat=True)", runner)
+        self.assertIn("timeout-minutes: 30", self.text)
+        self.assertIn("packaging/run_tests.py", self.text)
+
     def test_runs_full_tests_with_pyside6_offscreen_and_verifies_installed_app(self):
         for needle in ("requirements-test.txt", "QT_QPA_PLATFORM: offscreen", "unittest discover",
                        "packaging/check_package.py", "/VERYSILENT", "--selftest",

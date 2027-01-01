@@ -45,6 +45,7 @@ jobs:
           python -m pip install pyinstaller==6.10.0
 
       - name: Run full test suite on Windows (PySide6 offscreen)
+        timeout-minutes: 30
         shell: pwsh
         env:
           PYTHONPATH: src
@@ -52,7 +53,7 @@ jobs:
           PYTHONIOENCODING: utf-8
           QT_QPA_PLATFORM: offscreen
         run: |
-          python -m unittest discover -s tests -v
+          python packaging/run_tests.py
 
       - name: Check third-party licence bundle
         shell: pwsh

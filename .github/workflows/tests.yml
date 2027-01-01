@@ -46,10 +46,11 @@ jobs:
           .venv/bin/python -c "import sys; print(sys.version); import tkinter, PySide6, reportlab, PIL, arabic_reshaper, bidi.algorithm, pypdf; print('dependencies OK')"
 
       - name: Run complete test suite
+        timeout-minutes: 30
         env:
           PYTHONPATH: src
           PYTHONUTF8: "1"
           PYTHONIOENCODING: utf-8
           QT_QPA_PLATFORM: offscreen
         # xvfb-run provides a virtual X display so the Tkinter behaviour tests run instead of skipping
-        run: xvfb-run -a .venv/bin/python -m unittest discover -s tests -v
+        run: xvfb-run -a .venv/bin/python packaging/run_tests.py
