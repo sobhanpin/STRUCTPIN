@@ -155,6 +155,10 @@ def analyze_elastic_weld_group_out_of_plane(
     matrix = ((l0, iy_n, minus_ix_n),
               (iy_n, iyy_n, minus_ixy_n),
               (minus_ix_n, minus_ixy_n, ixx_n))
+    # Validate the geometry independently of the applied load. A zero-moment
+    # axial case must not bypass the rank check: a collinear weld layout cannot
+    # provide a stable three-component out-of-plane force/moment distribution.
+    _solve3(matrix, (0.0, 0.0, 0.0))
     if mx == 0.0 and my == 0.0:
         # A load through the length centroid with no applied moments produces
         # uniform line flow for equal stiffness per unit length. Use the exact
