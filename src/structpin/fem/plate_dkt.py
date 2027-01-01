@@ -216,3 +216,94 @@ def triangle_dkt_bending_response(coordinates, displacements, *, elastic_modulus
     if not all(math.isfinite(v) for v in curvature+moments):
         raise ModelError("DKT bending response exceeds float64 range")
     return curvature,moments
+
+
+def assemble_triangle_dkt_mesh(node_coordinates, elements, *, elastic_modulus,
+                               poisson_ratio, thickness):
+    """Assemble sparse DKT bending stiffness; each node has (w, theta_x, theta_y)."""
+    from collections.abc import Mapping
+    if not isinstance(node_coordinates, Mapping) or not node_coordinates:
+        raise ModelError("node_coordinates must be a non-empty node-id mapping")
+    try:
+        node_ids=tuple(sorted(node_coordinates))
+    except TypeError as exc:
+        raise ModelError("node identifiers must have a consistent sortable order") from exc
+    points={}
+    for node_id in node_ids:
+        try: point=tuple(float(v) for v in node_coordinates[node_id])
+        except (TypeError,ValueError,OverflowError) as exc:
+            raise ModelError(f"node {node_id!r} must have two finite coordinates") from exc
+        if len(point)!=2 or not all(math.isfinite(v) for v in point):
+            raise ModelError(f"node {node_id!r} must have two finite coordinates")
+        points[node_id]=point
+    try: connectivity=tuple(tuple(item) for item in elements)
+    except TypeError as exc: raise ModelError("elements must be iterable") from exc
+    if not connectivity: raise ModelError("at least one DKT triangle is required")
+    position={node_id:i for i,node_id in enumerate(node_ids)}
+    rows=[dict() for _ in range(3*len(node_ids))]
+    for ei,element in enumerate(connectivity):
+        if len(element)!=3 or len(set(element))!=3 or any(n not in points for n in element):
+            raise ModelError(f"DKT element {ei} has invalid connectivity")
+        ke=triangle_dkt_bending_stiffness(tuple(points[n] for n in element),
+            elastic_modulus=elastic_modulus,poisson_ratio=poisson_ratio,thickness=thickness)
+        dofs=[3*position[n]+k for n in element for k in range(3)]
+        for i,gi in enumerate(dofs):
+            for j,gj in enumerate(dofs):
+                value=rows[gi].get(gj,0.0)+ke[i][j]
+                if not math.isfinite(value): raise ModelError("DKT mesh stiffness overflow")
+                if value: rows[gi][gj]=value
+                else: rows[gi].pop(gj,None)
+    return node_ids,rows,connectivity
+
+
+def solve_triangle_dkt_mesh(node_coordinates, elements, *, elastic_modulus,
+                            poisson_ratio, thickness, nodal_loads, restraints):
+    """Linear static DKT mesh solver; nodal loads are (Fz, Mx, My)."""
+    from collections.abc import Mapping
+    from structpin.fem.sparse_linalg import solve_spd_sparse
+    from structpin.fem.linalg import SingularSystemError
+    if not isinstance(nodal_loads,Mapping) or not isinstance(restraints,Mapping):
+        raise ModelError("nodal_loads and restraints must be mappings")
+    node_ids,rows,connectivity=assemble_triangle_dkt_mesh(node_coordinates,elements,
+        elastic_modulus=elastic_modulus,poisson_ratio=poisson_ratio,thickness=thickness)
+    pos={n:i for i,n in enumerate(node_ids)}; known=set(node_ids)
+    force=[0.0]*(3*len(node_ids))
+    for node,raw in nodal_loads.items():
+        if node not in known: raise ModelError(f"unknown DKT load node {node!r}")
+        try: values=tuple(float(v) for v in raw)
+        except (TypeError,ValueError,OverflowError) as exc: raise ModelError("DKT load needs three finite values") from exc
+        if len(values)!=3 or not all(math.isfinite(v) for v in values): raise ModelError("DKT load needs three finite values")
+        for k,v in enumerate(values):
+            force[3*pos[node]+k]+=v
+            if not math.isfinite(force[3*pos[node]+k]): raise ModelError("DKT load overflow")
+    fixed=set()
+    for node,raw in restraints.items():
+        if node not in known: raise ModelError(f"unknown DKT restraint node {node!r}")
+        try: flags=tuple(raw)
+        except TypeError as exc: raise ModelError("DKT restraint needs three bool flags") from exc
+        if len(flags)!=3 or any(type(v) is not bool for v in flags): raise ModelError("DKT restraint needs three bool flags")
+        fixed.update(3*pos[node]+k for k,v in enumerate(flags) if v)
+    if not fixed: raise ModelError("at least one DKT DOF must be restrained")
+    free=[i for i in range(len(force)) if i not in fixed]
+    u=[0.0]*len(force)
+    if free:
+        rpos={d:i for i,d in enumerate(free)}
+        reduced=[{} for _ in free]
+        for ri,gi in enumerate(free):
+            for gj,value in rows[gi].items():
+                if gj in rpos: reduced[ri][rpos[gj]]=value
+        try: solved=solve_spd_sparse(reduced,[force[d] for d in free])
+        except SingularSystemError as exc: raise SingularSystemError(f"DKT plate mesh is unstable: {exc}") from exc
+        for i,d in enumerate(free): u[d]=solved[i]
+    internal=[sum(v*u[j] for j,v in row.items()) for row in rows]
+    if not all(math.isfinite(v) for v in internal): raise ModelError("DKT internal force overflow")
+    reactions=[internal[i]-force[i] for i in range(len(force))]
+    disp={n:tuple(u[3*pos[n]+k] for k in range(3)) for n in node_ids}
+    react={n:tuple(reactions[3*pos[n]+k] for k in range(3)) for n in node_ids}
+    results={}
+    for ei,element in enumerate(connectivity):
+        local=tuple(v for n in element for v in disp[n])
+        curv,mom=triangle_dkt_bending_response(tuple(node_coordinates[n] for n in element),
+            local,elastic_modulus=elastic_modulus,poisson_ratio=poisson_ratio,thickness=thickness)
+        results[ei]={"curvature":curv,"moments":mom}
+    return {"node_ids":node_ids,"displacements":disp,"reactions":react,"element_results":results}
