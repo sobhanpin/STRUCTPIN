@@ -7,6 +7,8 @@
 
 from enum import Enum
 
+from structpin.domain_errors import NotVerified
+
 
 class LifecycleStatus(str, Enum):
     DRAFT = "Draft"            # پیش‌نویس داخلی؛ هنوز منتشر نشده
@@ -51,9 +53,6 @@ ALLOWED_VERIFICATION_ON_CHANGE = {
 class InvalidTransition(ValueError):
     """انتقال وضعیت مجاز نیست."""
 
-
-class NotVerified(RuntimeError):
-    """داده یا نسخهٔ تأییدنشده در محاسبه درخواست شده است."""
 
 
 def check_lifecycle_transition(current, target):

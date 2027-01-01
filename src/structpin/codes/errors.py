@@ -1,5 +1,5 @@
-"""خطاهای پایهٔ سامانهٔ آیین‌نامه (S5). بدون وابستگی به سایر ماژول‌ها تا چرخه ایجاد نشود."""
+"""Compatibility exports for registry exceptions."""
 
+from structpin.domain_errors import RegistryError
 
-class RegistryError(ValueError):
-    """خطای عمومی ثبت آیین‌نامه (شناسهٔ تکراری، ناموجود، داده ناقص یا ناسازگار)."""
+__all__ = ["RegistryError"]

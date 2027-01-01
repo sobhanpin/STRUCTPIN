@@ -539,7 +539,7 @@ class SpaceProject:
                         f"رکورد اتصال {connection_name!r} باید یک سند هندسهٔ نگاشت‌پذیر باشد")
                     continue
                 try:
-                    from structpin.codes.states import NotVerified
+                    from structpin.domain_errors import NotVerified
                     from structpin.design.steel.connection_geometry import (
                         geometry_from_dict, validate_connection_geometry,
                     )
