@@ -606,9 +606,8 @@ def design_member(project, member_id, names=None, capacity_source=None, registry
     axial_reference = shear_reference = flexural_reference = None
     correlated_reference = ()
     if record is not None:
-        # The member report is a persisted design-readiness artifact: reject all
-        # derived references when the stored steel record is internally broken.
-        # The standalone mechanics functions still validate only their own inputs.
+        # Keep independent mechanics references available even when another
+        # stored property is invalid; each calculation validates its own inputs.
         diagnostics = (
             ("مرجع لاغری", lambda: slenderness(project, member_id)),
             ("مرجع کمانش", lambda: elastic_buckling_reference(project, member_id).as_dict()),
