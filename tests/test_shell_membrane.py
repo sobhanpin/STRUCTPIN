@@ -145,5 +145,25 @@ def test_affine_displacement_recovers_constant_plane_stress(self):
                     assemble_triangle_membrane_3d(nodes, elements, **self.kw)
 
 
+
+    def test_constant_edge_line_load_has_exact_resultant(self):
+        from structpin.fem.shell_membrane import assemble_triangle_membrane_edge_loads
+        nodes = {1: (0.0, 0.0, 0.0), 2: (2.0, 0.0, 0.0), 3: (0.0, 1.0, 0.0)}
+        ids, load = assemble_triangle_membrane_edge_loads(nodes, ((1, 2, (5.0, -3.0, 2.0)),))
+        self.assertEqual(ids, (1, 2, 3))
+        resultant = tuple(sum(load[3*i+k] for i in range(3)) for k in range(3))
+        self.assertEqual(resultant, (10.0, -6.0, 4.0))
+        self.assertEqual(load[0:3], (5.0, -3.0, 2.0))
+        self.assertEqual(load[3:6], (5.0, -3.0, 2.0))
+
+    def test_edge_load_rejects_missing_node_and_nonfinite_traction(self):
+        from structpin.fem.shell_membrane import assemble_triangle_membrane_edge_loads
+        nodes = {1: (0.0, 0.0, 0.0), 2: (1.0, 0.0, 0.0)}
+        for loads in (((1, 9, (1, 0, 0)),), ((1, 2, (1, float("nan"), 0)),)):
+            with self.subTest(loads=loads):
+                with self.assertRaises(ModelError):
+                    assemble_triangle_membrane_edge_loads(nodes, loads)
+
+
 if __name__ == "__main__":
     unittest.main()

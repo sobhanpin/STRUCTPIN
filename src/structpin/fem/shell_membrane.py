@@ -247,3 +247,55 @@ def assemble_triangle_membrane_3d(
                 else:
                     row[gj] = value
     return tuple(node_ids), rows
+
+
+def assemble_triangle_membrane_edge_loads(node_coordinates, edge_loads):
+    """Assemble consistent nodal forces from constant global edge line loads.
+
+    edge_loads is an iterable of (node_i, node_j, (qx, qy, qz)); each q
+    is force per unit length in global axes. The straight two-node edge gets
+    half of its resultant at each endpoint. Returns a global 3*n vector in
+    sorted node-id order. This is an edge traction, not a transverse pressure
+    interpolation over triangle area.
+    """
+    from collections.abc import Mapping
+    if not isinstance(node_coordinates, Mapping) or not node_coordinates:
+        raise ModelError("node_coordinates must be a non-empty node-id mapping")
+    node_ids = sorted(node_coordinates)
+    position = {node_id: i for i, node_id in enumerate(node_ids)}
+    points = {}
+    for node_id in node_ids:
+        try:
+            point = tuple(float(v) for v in node_coordinates[node_id])
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ModelError(f"node {node_id!r} must have three finite coordinates") from exc
+        if len(point) != 3 or not all(math.isfinite(v) for v in point):
+            raise ModelError(f"node {node_id!r} must have three finite coordinates")
+        points[node_id] = point
+    try:
+        loads = tuple(edge_loads)
+    except TypeError as exc:
+        raise ModelError("edge_loads must be iterable") from exc
+    result = [0.0] * (3 * len(node_ids))
+    for index, item in enumerate(loads):
+        try:
+            node_i, node_j, q_raw = item
+            q = tuple(float(v) for v in q_raw)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ModelError(f"edge load {index} must contain two node ids and a 3D line load") from exc
+        if node_i == node_j or node_i not in points or node_j not in points:
+            raise ModelError(f"edge load {index} references invalid or identical nodes")
+        if len(q) != 3 or not all(math.isfinite(v) for v in q):
+            raise ModelError(f"edge load {index} must have three finite global components")
+        pi, pj = points[node_i], points[node_j]
+        length = math.hypot(*(pj[k] - pi[k] for k in range(3)))
+        if not math.isfinite(length) or length <= 0.0:
+            raise ModelError(f"edge load {index} has zero or unrepresentable length")
+        for node_id in (node_i, node_j):
+            base = 3 * position[node_id]
+            for axis in range(3):
+                value = result[base + axis] + 0.5 * length * q[axis]
+                if not math.isfinite(value):
+                    raise ModelError("assembled membrane edge load exceeds float64 range")
+                result[base + axis] = value
+    return tuple(node_ids), result
