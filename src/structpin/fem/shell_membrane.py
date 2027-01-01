@@ -94,9 +94,13 @@ def triangle_membrane_response(
     (u1, v1, u2, v2, u3, v3). This is elastic response recovery, not a design
     capacity or code-compliance check.
     """
+    try:
+        points = tuple(tuple(float(value) for value in point) for point in coordinates)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ModelError("triangle coordinates must contain three finite 2D points") from exc
     # Keep the element stiffness routine as the single input/geometry gate.
     triangle_membrane_stiffness(
-        coordinates, elastic_modulus=elastic_modulus,
+        points, elastic_modulus=elastic_modulus,
         poisson_ratio=poisson_ratio, thickness=thickness
     )
     try:
@@ -105,7 +109,6 @@ def triangle_membrane_response(
         raise ModelError("triangle displacements must contain six finite numbers") from exc
     if len(u) != 6 or not all(math.isfinite(value) for value in u):
         raise ModelError("triangle displacements must contain six finite numbers")
-    points = tuple(tuple(float(value) for value in point) for point in coordinates)
     (x1, y1), (x2, y2), (x3, y3) = points
     twice_area = (x2-x1)*(y3-y1) - (x3-x1)*(y2-y1)
     b = (y2-y3, y3-y1, y1-y2)
