@@ -43,7 +43,8 @@ class FlatTriangleShellTransformTest(unittest.TestCase):
             u[6*n:6*n+3] = [1.2, -3.4, 5.6]
         ku = [sum(k[i][j]*u[j] for j in range(18)) for i in range(18)]
         energy = sum(u[i]*ku[i] for i in range(18))
-        self.assertAlmostEqual(energy, 0.0, delta=1e-5)
+        bound = sum(abs(u[i])*abs(k[i][j])*abs(u[j]) for i in range(18) for j in range(18))
+        self.assertLessEqual(abs(energy), 1e-12*bound)
 
 
     def test_global_load_projection_preserves_work_on_represented_dofs(self):

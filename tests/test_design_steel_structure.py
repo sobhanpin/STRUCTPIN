@@ -241,6 +241,9 @@ class NoHiddenCodeConstantsTest(unittest.TestCase):
         if path.as_posix().endswith("design/steel/connection_geometry.py"):
             # Pure geometric identities for radii, centre spacing and planar coordinates.
             allowed.update({2.0})
+        if path.as_posix().endswith("design/steel/weld_group_out_of_plane.py"):
+            # Exact straight-line integration identities and scaled-pivot tolerance.
+            allowed.update({0.0, 0.5, 1.0, 2.0, 3.0, 4.0, 1e-12})
         found = []
         for node in ast.walk(tree):
             if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) \

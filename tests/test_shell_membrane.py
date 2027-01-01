@@ -37,7 +37,7 @@ class TriangleMembraneTest(unittest.TestCase):
         )
         for u in modes:
             ku = [sum(k[i][j] * u[j] for j in range(6)) for i in range(6)]
-            self.assertLess(max(abs(v) for v in ku), 1e-6)
+            self.assertLess(max(abs(v) for v in ku), 1e-12*max(abs(value) for row in k for value in row))
 
     def test_uniform_extension_matches_closed_form_energy(self):
         k = triangle_membrane_stiffness(self.coords, **self.kw)
@@ -46,7 +46,7 @@ class TriangleMembraneTest(unittest.TestCase):
         u = tuple(v for x, _ in self.coords for v in (epsilon * x, 0.0))
         energy = 0.5 * sum(u[i] * sum(k[i][j] * u[j] for j in range(6)) for i in range(6))
         area = 1.0
-        expected = 0.5 * self.kw["elastic_modulus"] * self.kw["thickness"] * area * epsilon**2
+        expected = 0.5 * self.kw["elastic_modulus"] / (1.0-self.kw["poisson_ratio"]**2) * self.kw["thickness"] * area * epsilon**2
         self.assertAlmostEqual(energy / expected, 1.0, places=12)
 
     def test_invalid_and_degenerate_inputs_are_rejected(self):
@@ -66,7 +66,7 @@ class TriangleMembraneTest(unittest.TestCase):
     def test_affine_displacement_recovers_constant_plane_stress(self):
         eps_x, eps_y, gamma_xy = 1.2e-4, -0.4e-4, 0.7e-4
         flat = tuple(value for x, y in self.coords for value in
-                     (eps_x*x + gamma_xy*y, eps_y*y + gamma_xy*x))
+                     (eps_x*x + 0.5*gamma_xy*y, eps_y*y + 0.5*gamma_xy*x))
         strain, stress, resultants = triangle_membrane_response(self.coords, flat, **self.kw)
         self.assertAlmostEqual(strain[0], eps_x, places=14)
         self.assertAlmostEqual(strain[1], eps_y, places=14)
@@ -129,7 +129,7 @@ class TriangleMembraneTest(unittest.TestCase):
         self.assertEqual(len(rows), 12)
         for i, row in enumerate(rows):
             for j, value in row.items():
-                self.assertAlmostEqual(value, rows[j].get(i, 0.0), places=6)
+                self.assertLessEqual(abs(value-rows[j].get(i, 0.0)), 1e-12*max(1.0,abs(value),abs(rows[j].get(i, 0.0))))
         # A global translation is a zero-energy mode for the assembled membrane.
         for axis in range(3):
             u = [1.0 if i % 3 == axis else 0.0 for i in range(12)]
@@ -153,8 +153,8 @@ class TriangleMembraneTest(unittest.TestCase):
         self.assertEqual(ids, (1, 2, 3))
         resultant = tuple(sum(load[3*i+k] for i in range(3)) for k in range(3))
         self.assertEqual(resultant, (10.0, -6.0, 4.0))
-        self.assertEqual(load[0:3], (5.0, -3.0, 2.0))
-        self.assertEqual(load[3:6], (5.0, -3.0, 2.0))
+        self.assertEqual(load[0:3], [5.0, -3.0, 2.0])
+        self.assertEqual(load[3:6], [5.0, -3.0, 2.0])
 
     def test_edge_load_rejects_missing_node_and_nonfinite_traction(self):
         from structpin.fem.shell_membrane import assemble_triangle_membrane_edge_loads
