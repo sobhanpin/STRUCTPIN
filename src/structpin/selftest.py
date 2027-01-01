@@ -28,16 +28,19 @@ def _cantilever():
     return p
 
 
-def _check(results, name, fn):
+def _check(results, name, fn, progress=None):
     try:
         detail = fn()
         results.append({"check": name, "ok": True, "detail": "" if detail is None else str(detail)})
     except Exception as exc:  # گزارش دقیق؛ هیچ شکستی پنهان نمی‌شود
         results.append({"check": name, "ok": False, "detail": f"{type(exc).__name__}: {exc}",
                         "trace": traceback.format_exc(limit=4)})
+    finally:
+        if progress is not None:
+            progress(results)
 
 
-def run_selftest(workdir=None, *, with_gui=True):
+def run_selftest(workdir=None, *, with_gui=True, progress_path=None):
     from structpin.services import model_exchange as mx
     from structpin.services.space_project import load_space_project, save_space_project
 
@@ -124,14 +127,28 @@ def run_selftest(workdir=None, *, with_gui=True):
             raise RuntimeError(f"عنوان پنجره {title!r}")
         return title
 
-    _check(results, "analysis", analysis)
-    _check(results, "json_round_trip", json_round_trip)
-    _check(results, "csv_round_trip", csv_round_trip)
-    _check(results, "pdf_persian", pdf_persian)
-    _check(results, "fonts_bundled", fonts_bundled)
-    _check(results, "licenses_bundled", licenses_bundled)
-    _check(results, "engine_identity", engine_identity)
-    _check(results, "gui_window", gui_window)
+    def write_progress(checks):
+        if progress_path:
+            snapshot = {
+                "frozen": bool(getattr(sys, "frozen", False)),
+                "python": sys.version.split()[0],
+                "platform": sys.platform,
+                "all_ok": False,
+                "checks": list(checks),
+            }
+            path = os.fspath(progress_path)
+            os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+            with open(path, "w", encoding="utf-8", newline="\\n") as fh:
+                json.dump(snapshot, fh, ensure_ascii=False, indent=2)
+
+    _check(results, "analysis", analysis, write_progress)
+    _check(results, "json_round_trip", json_round_trip, write_progress)
+    _check(results, "csv_round_trip", csv_round_trip, write_progress)
+    _check(results, "pdf_persian", pdf_persian, write_progress)
+    _check(results, "fonts_bundled", fonts_bundled, write_progress)
+    _check(results, "licenses_bundled", licenses_bundled, write_progress)
+    _check(results, "engine_identity", engine_identity, write_progress)
+    _check(results, "gui_window", gui_window, write_progress)
     report = {
         "frozen": bool(getattr(sys, "frozen", False)),
         "python": sys.version.split()[0],
@@ -147,7 +164,11 @@ def main(argv):
     if "--selftest-report" in argv:
         idx = argv.index("--selftest-report")
         report_path = argv[idx + 1] if idx + 1 < len(argv) else None
-    report = run_selftest(with_gui="--no-gui" not in argv)
+    progress_path = None
+    if "--selftest-progress" in argv:
+        idx = argv.index("--selftest-progress")
+        progress_path = argv[idx + 1] if idx + 1 < len(argv) else None
+    report = run_selftest(with_gui="--no-gui" not in argv, progress_path=progress_path)
     # Keep the machine-readable report fully Unicode in UTF-8, but emit an
     # ASCII-only console representation. Frozen Windows executables may inherit
     # a cp1252 console even when PYTHONUTF8 is set by the parent process.

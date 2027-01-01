@@ -55,11 +55,26 @@ def run_selftest(dist_dir):
     exe = dist_dir / EXE_NAME
     with tempfile.TemporaryDirectory() as tmp:
         report = pathlib.Path(tmp) / "selftest.json"
+        progress = pathlib.Path(tmp) / "selftest-progress.json"
         env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
-        proc = subprocess.run([str(exe), "--selftest", "--no-gui", "--selftest-report", str(report)],
-                              capture_output=True, text=True, timeout=600, env=env, cwd=str(dist_dir))
+        command = [str(exe), "--selftest", "--no-gui", "--selftest-report", str(report),
+                   "--selftest-progress", str(progress)]
+        try:
+            proc = subprocess.run(command, capture_output=True, text=True, timeout=600,
+                                  env=env, cwd=str(dist_dir))
+        except subprocess.TimeoutExpired:
+            last = "هیچ بررسی‌ای کامل نشده است"
+            if progress.is_file():
+                try:
+                    snapshot = json.loads(progress.read_text(encoding="utf-8"))
+                    if snapshot.get("checks"):
+                        last = f"آخرین بررسی تکمیل‌شده: {snapshot['checks'][-1]['check']}"
+                except (OSError, ValueError, KeyError, TypeError):
+                    last = "فایل پیشرفت خودآزمایی ناقص یا نامعتبر است"
+            return None, [f"خودآزمایی پس از ۶۰۰ ثانیه متوقف شد؛ {last}"]
         if not report.is_file():
-            return None, [f"خودآزمایی گزارشی ننوشت (کد خروج {proc.returncode}): {proc.stderr[-500:]}"]
+            detail = (proc.stderr or proc.stdout or "")[-500:]
+            return None, [f"خودآزمایی گزارشی ننوشت (کد خروج {proc.returncode}): {detail}"]
         data = json.loads(report.read_text(encoding="utf-8"))
     problems = [f"بررسی ناموفق: {c['check']} — {c['detail']}" for c in data["checks"] if not c["ok"]]
     if proc.returncode != 0 and not problems:
