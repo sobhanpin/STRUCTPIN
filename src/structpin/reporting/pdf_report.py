@@ -60,13 +60,17 @@ def _find_fonts():
 
 
 def _shape(text):
-    """شکل‌دهی فارسی با حفظ مرز قطعات لاتین برای استخراج متن PDF."""
+    """شکل‌دهی فارسی؛ مرز لاتین پس از بازچینی حفظ می‌شود و متن خالص دست‌نخورده می‌ماند."""
     import re
     import arabic_reshaper
     from bidi.algorithm import get_display
     value = str(text)
-    value = re.sub(r"[A-Za-z][A-Za-z0-9_./:+-]*(?:\s+[A-Za-z][A-Za-z0-9_./:+-]*)*", lambda m: chr(0x200e) + m.group(0) + chr(0x200e), value)
-    return get_display(arabic_reshaper.reshape(value))
+    if not any("\u0600" <= char <= "\u06ff" or "\ufb50" <= char <= "\ufeff"
+               for char in value):
+        return value
+    displayed = get_display(arabic_reshaper.reshape(value))
+    latin_run = r"[A-Za-z][A-Za-z0-9_./:+·²³⁴-]*(?:\s*(?:\(|\[)?[A-Za-z][A-Za-z0-9_./:+·²³⁴-]*(?:\)|\])?)*"
+    return re.sub(latin_run, lambda m: chr(0x200e) + m.group(0) + chr(0x200e), displayed)
 
 
 class _Styles:

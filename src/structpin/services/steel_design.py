@@ -605,9 +605,15 @@ def design_member(project, member_id, names=None, capacity_source=None, registry
     slenderness_reference = None
     axial_reference = shear_reference = flexural_reference = None
     correlated_reference = ()
-    if record is not None:
-        # Keep independent mechanics references available even when another
-        # stored property is invalid; each calculation validates its own inputs.
+    record_fatal_codes = {
+        "steel_bad_record", "steel_bad_effective_length", "steel_bad_restraint_flag",
+        "steel_bad_section_modulus", "steel_bad_reference", "steel_bad_section_reference",
+        "steel_section_conflict",
+    }
+    record_is_invalid = any(issue.code in record_fatal_codes for issue in record_issues)
+    if record is not None and not record_is_invalid:
+        # Keep independent mechanics references available when a section/material
+        # property is independently invalid; malformed member records remain gated.
         diagnostics = (
             ("مرجع لاغری", lambda: slenderness(project, member_id)),
             ("مرجع کمانش", lambda: elastic_buckling_reference(project, member_id).as_dict()),

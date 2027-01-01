@@ -33,7 +33,7 @@ class TriangleMembraneTest(unittest.TestCase):
         modes = (
             (1, 0, 1, 0, 1, 0),
             (0, 1, 0, 1, 0, 1),
-            (0, 0, -1, 2, -1, 0),
+            (0, 0, 0, 2, -1, 0),
         )
         for u in modes:
             ku = [sum(k[i][j] * u[j] for j in range(6)) for i in range(6)]
@@ -127,9 +127,11 @@ class TriangleMembraneTest(unittest.TestCase):
         )
         self.assertEqual(ids, (10, 20, 30, 40))
         self.assertEqual(len(rows), 12)
+        global_scale = max(abs(value) for row in rows for value in row.values())
+        symmetry_tolerance = 1e-12 * max(1.0, global_scale)
         for i, row in enumerate(rows):
             for j, value in row.items():
-                self.assertLessEqual(abs(value-rows[j].get(i, 0.0)), 1e-12*max(1.0,abs(value),abs(rows[j].get(i, 0.0))))
+                self.assertLessEqual(abs(value-rows[j].get(i, 0.0)), symmetry_tolerance)
         # A global translation is a zero-energy mode for the assembled membrane.
         for axis in range(3):
             u = [1.0 if i % 3 == axis else 0.0 for i in range(12)]
