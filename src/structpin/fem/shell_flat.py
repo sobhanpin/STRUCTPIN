@@ -91,3 +91,24 @@ def flat_triangle_shell_stiffness(coordinates, *, elastic_modulus, poisson_ratio
     if not all(math.isfinite(v) for row in global_k for v in row):
         raise ModelError("transformed shell stiffness exceeds float64 range")
     return global_k, transform, basis
+
+
+
+def project_global_nodal_loads_to_local(coordinates, global_loads):
+    """Project global nodal force/moment components onto represented local DOFs.
+
+    The three local drilling moments are intentionally discarded. Loads whose
+    work is carried only by drilling rotations are therefore not represented.
+    """
+    transform, _, _ = flat_triangle_shell_transform(coordinates)
+    try:
+        loads = tuple(float(v) for v in global_loads)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ModelError("global shell loads must contain 18 numeric values") from exc
+    if len(loads) != 18 or not all(math.isfinite(v) for v in loads):
+        raise ModelError("global shell loads must contain 18 finite values")
+    local = tuple(sum(transform[i][j] * loads[j] for j in range(18))
+                  for i in range(15))
+    if not all(math.isfinite(v) for v in local):
+        raise ModelError("projected shell loads exceed float64 range")
+    return local

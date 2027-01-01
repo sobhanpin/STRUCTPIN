@@ -45,6 +45,29 @@ class FlatTriangleShellTransformTest(unittest.TestCase):
         energy = sum(u[i]*ku[i] for i in range(18))
         self.assertAlmostEqual(energy, 0.0, delta=1e-5)
 
+
+    def test_global_load_projection_preserves_work_on_represented_dofs(self):
+        points = ((0.0, 0.0, 0.0), (1.0, 1.0, 0.0), (0.0, 1.0, 1.0))
+        transform, _, _ = flat_triangle_shell_transform(points)
+        loads = tuple(float(i + 1) for i in range(18))
+        local_loads = project_global_nodal_loads_to_local(points, loads)
+        global_virtual = [0.0] * 18
+        for node in range(3):
+            global_virtual[6*node:6*node+3] = [0.2, -0.3, 0.4]
+            global_virtual[6*node+3:6*node+6] = [0.1, 0.05, -0.2]
+        local_virtual = [sum(transform[i][j]*global_virtual[j] for j in range(18))
+                         for i in range(15)]
+        global_work = sum(loads[i]*global_virtual[i] for i in range(18))
+        local_work = sum(local_loads[i]*local_virtual[i] for i in range(15))
+        self.assertAlmostEqual(global_work, local_work, places=10)
+
+    def test_global_load_projection_rejects_bad_vectors(self):
+        points = ((0,0,0),(1,0,0),(0,1,0))
+        with self.assertRaises(ModelError):
+            project_global_nodal_loads_to_local(points, (1.0, 2.0))
+        with self.assertRaises(ModelError):
+            project_global_nodal_loads_to_local(points, (float("nan"),)*18)
+
     def test_degenerate_and_nonfinite_geometry_rejected(self):
         with self.assertRaises(ModelError):
             flat_triangle_local_frame(((0,0,0),(1,0,0),(2,0,0)))
