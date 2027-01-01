@@ -365,7 +365,7 @@ def assemble_triangle_surface_pressure_loads(node_coordinates, elements):
         for node in nodes:
             base = 3 * position[node]
             for axis in range(3):
-                value = result[base + axis] + scale * cross[axis] / twice_area
+                value = result[base + axis] + scale * (cross[axis] / twice_area)
                 if not math.isfinite(value):
                     raise ModelError("assembled surface pressure load exceeds float64 range")
                 result[base + axis] = value

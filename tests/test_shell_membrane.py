@@ -198,5 +198,14 @@ def test_affine_displacement_recovers_constant_plane_stress(self):
                         assemble_triangle_surface_pressure_loads(nodes, elements)
 
 
+    def test_surface_pressure_avoids_intermediate_overflow_in_normalization(self):
+        from structpin.fem.shell_membrane import assemble_triangle_surface_pressure_loads
+        nodes = {1: (0.0, 0.0, 0.0), 2: (1.0e100, 0.0, 0.0),
+                 3: (0.0, 1.0e100, 0.0)}
+        _, load = assemble_triangle_surface_pressure_loads(nodes, ((1, 2, 3, 1.0e100),))
+        self.assertTrue(all(math.isfinite(value) for value in load))
+        self.assertAlmostEqual(sum(load[2::3]) / 5.0e299, 1.0, places=12)
+
+
 if __name__ == "__main__":
     unittest.main()
