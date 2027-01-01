@@ -29,6 +29,8 @@ def _cantilever():
 
 
 def _check(results, name, fn, progress=None):
+    if progress is not None:
+        progress(results, active=name)
     try:
         detail = fn()
         results.append({"check": name, "ok": True, "detail": "" if detail is None else str(detail)})
@@ -37,7 +39,7 @@ def _check(results, name, fn, progress=None):
                         "trace": traceback.format_exc(limit=4)})
     finally:
         if progress is not None:
-            progress(results)
+            progress(results, active=None)
 
 
 def run_selftest(workdir=None, *, with_gui=True, progress_path=None):
@@ -127,13 +129,14 @@ def run_selftest(workdir=None, *, with_gui=True, progress_path=None):
             raise RuntimeError(f"عنوان پنجره {title!r}")
         return title
 
-    def write_progress(checks):
+    def write_progress(checks, *, active=None):
         if progress_path:
             snapshot = {
                 "frozen": bool(getattr(sys, "frozen", False)),
                 "python": sys.version.split()[0],
                 "platform": sys.platform,
                 "all_ok": False,
+                "active_check": active,
                 "checks": list(checks),
             }
             path = os.fspath(progress_path)
