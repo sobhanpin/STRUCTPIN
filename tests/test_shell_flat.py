@@ -4,7 +4,7 @@ import unittest
 
 from structpin.fem.shell_flat import (
     flat_triangle_local_frame, flat_triangle_shell_transform,
-    flat_triangle_shell_stiffness,
+    flat_triangle_shell_stiffness, project_global_nodal_loads_to_local,
 )
 from structpin.model.structural_model import ModelError
 
@@ -48,13 +48,15 @@ class FlatTriangleShellTransformTest(unittest.TestCase):
 
     def test_global_load_projection_preserves_work_on_represented_dofs(self):
         points = ((0.0, 0.0, 0.0), (1.0, 1.0, 0.0), (0.0, 1.0, 1.0))
-        transform, _, _ = flat_triangle_shell_transform(points)
+        transform, _, basis = flat_triangle_shell_transform(points)
         loads = tuple(float(i + 1) for i in range(18))
         local_loads = project_global_nodal_loads_to_local(points, loads)
         global_virtual = [0.0] * 18
         for node in range(3):
             global_virtual[6*node:6*node+3] = [0.2, -0.3, 0.4]
-            global_virtual[6*node+3:6*node+6] = [0.1, 0.05, -0.2]
+            global_virtual[6*node+3:6*node+6] = [
+                0.1*basis[0][i] + 0.05*basis[1][i] for i in range(3)
+            ]
         local_virtual = [sum(transform[i][j]*global_virtual[j] for j in range(18))
                          for i in range(15)]
         global_work = sum(loads[i]*global_virtual[i] for i in range(18))
