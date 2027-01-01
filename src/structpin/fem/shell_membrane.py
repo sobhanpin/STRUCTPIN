@@ -299,3 +299,74 @@ def assemble_triangle_membrane_edge_loads(node_coordinates, edge_loads):
                     raise ModelError("assembled membrane edge load exceeds float64 range")
                 result[base + axis] = value
     return tuple(node_ids), result
+
+
+
+def assemble_triangle_surface_pressure_loads(node_coordinates, elements):
+    """Assemble consistent nodal forces from constant pressure on flat triangles.
+
+    Each element is (node_i, node_j, node_k, pressure), with pressure measured
+    as force/area in a consistent unit system. Positive pressure acts along
+    the oriented element normal (right-hand node order). The constant
+    triangular traction is integrated exactly: each vertex receives one third
+    of pressure * area * normal. Returns (sorted_node_ids, global_force_vector)
+    with three translational components per node. This assembles loads only;
+    it does not add transverse stiffness or make the CST membrane a shell.
+    """
+    from collections.abc import Mapping
+    if not isinstance(node_coordinates, Mapping) or not node_coordinates:
+        raise ModelError("node_coordinates must be a non-empty node-id mapping")
+    try:
+        node_ids = tuple(sorted(node_coordinates))
+    except TypeError as exc:
+        raise ModelError("node identifiers must have a consistent sortable order") from exc
+    position = {node_id: i for i, node_id in enumerate(node_ids)}
+    points = {}
+    for node_id in node_ids:
+        try:
+            point = tuple(float(v) for v in node_coordinates[node_id])
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ModelError(f"node {node_id!r} must have three finite coordinates") from exc
+        if len(point) != 3 or not all(math.isfinite(v) for v in point):
+            raise ModelError(f"node {node_id!r} must have three finite coordinates")
+        points[node_id] = point
+    try:
+        triangles = tuple(elements)
+    except TypeError as exc:
+        raise ModelError("elements must be iterable") from exc
+    if not triangles:
+        raise ModelError("at least one pressure triangle is required")
+    result = [0.0] * (3 * len(node_ids))
+    for index, item in enumerate(triangles):
+        try:
+            ni, nj, nk, pressure_raw = item
+            pressure = float(pressure_raw)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ModelError(
+                f"pressure element {index} must contain three node ids and one numeric pressure"
+            ) from exc
+        nodes = (ni, nj, nk)
+        if len(set(nodes)) != 3 or any(node not in points for node in nodes):
+            raise ModelError(f"pressure element {index} references invalid or repeated nodes")
+        if not math.isfinite(pressure):
+            raise ModelError(f"pressure element {index} must have finite pressure")
+        p1, p2, p3 = (points[node] for node in nodes)
+        a = tuple(p2[k] - p1[k] for k in range(3))
+        b = tuple(p3[k] - p1[k] for k in range(3))
+        cross = (a[1]*b[2] - a[2]*b[1],
+                 a[2]*b[0] - a[0]*b[2],
+                 a[0]*b[1] - a[1]*b[0])
+        twice_area = math.hypot(*cross)
+        if not math.isfinite(twice_area) or twice_area <= 0.0:
+            raise ModelError(f"pressure element {index} has degenerate or unrepresentable area")
+        scale = pressure * (twice_area / 6.0)
+        if not math.isfinite(scale):
+            raise ModelError(f"pressure element {index} load exceeds float64 range")
+        for node in nodes:
+            base = 3 * position[node]
+            for axis in range(3):
+                value = result[base + axis] + scale * cross[axis] / twice_area
+                if not math.isfinite(value):
+                    raise ModelError("assembled surface pressure load exceeds float64 range")
+                result[base + axis] = value
+    return node_ids, tuple(result)

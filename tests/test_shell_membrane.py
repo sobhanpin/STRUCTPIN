@@ -165,5 +165,38 @@ def test_affine_displacement_recovers_constant_plane_stress(self):
                     assemble_triangle_membrane_edge_loads(nodes, loads)
 
 
+    def test_constant_surface_pressure_conserves_oriented_resultant(self):
+        from structpin.fem.shell_membrane import assemble_triangle_surface_pressure_loads
+        nodes = {1: (0.0, 0.0, 0.0), 2: (2.0, 0.0, 0.0), 3: (0.0, 1.0, 0.0)}
+        ids, load = assemble_triangle_surface_pressure_loads(nodes, ((1, 2, 3, 6.0),))
+        self.assertEqual(ids, (1, 2, 3))
+        resultant = tuple(sum(load[3*i+k] for i in range(3)) for k in range(3))
+        self.assertEqual(resultant, (0.0, 0.0, 6.0))
+        for i in range(3):
+            self.assertEqual(load[3*i:3*i+3], (0.0, 0.0, 2.0))
+
+    def test_surface_pressure_reverses_with_element_orientation(self):
+        from structpin.fem.shell_membrane import assemble_triangle_surface_pressure_loads
+        nodes = {1: (0.0, 0.0, 0.0), 2: (2.0, 0.0, 0.0), 3: (0.0, 1.0, 0.0)}
+        _, forward = assemble_triangle_surface_pressure_loads(nodes, ((1, 2, 3, 4.0),))
+        _, reverse = assemble_triangle_surface_pressure_loads(nodes, ((1, 3, 2, 4.0),))
+        for a, b in zip(forward, reverse):
+            self.assertAlmostEqual(a, -b, places=12)
+
+    def test_surface_pressure_rejects_bad_elements(self):
+        from structpin.fem.shell_membrane import assemble_triangle_surface_pressure_loads
+        nodes = {1: (0, 0, 0), 2: (1, 0, 0), 3: (0, 1, 0)}
+        for elements in (((1, 2, 9, 1.0),), ((1, 1, 3, 1.0),),
+                         ((1, 2, 3, float("nan")),), ((1, 2, 3, 1.0),)):
+            with self.subTest(elements=elements):
+                if elements == ((1, 2, 3, 1.0),):
+                    degenerate_nodes = {1: (0, 0, 0), 2: (1, 0, 0), 3: (2, 0, 0)}
+                    with self.assertRaises(ModelError):
+                        assemble_triangle_surface_pressure_loads(degenerate_nodes, elements)
+                else:
+                    with self.assertRaises(ModelError):
+                        assemble_triangle_surface_pressure_loads(nodes, elements)
+
+
 if __name__ == "__main__":
     unittest.main()
