@@ -2,7 +2,7 @@
 import math
 import unittest
 
-from structpin.fem.shell_membrane import triangle_membrane_response, triangle_membrane_stiffness
+from structpin.fem.shell_membrane import triangle_membrane_response, triangle_membrane_stiffness, triangle_membrane_stiffness_3d
 from structpin.model.structural_model import ModelError
 
 
@@ -89,3 +89,32 @@ if __name__ == "__main__":
             with self.subTest(values=values):
                 with self.assertRaises(ModelError):
                     triangle_membrane_response(self.coords, values, **self.kw)
+
+    def test_3d_membrane_stiffness_has_three_translation_dofs_per_node(self):
+        from structpin.fem.shell_membrane import triangle_membrane_stiffness_3d
+        coords = ((0.0, 0.0, 0.0), (2.0, 0.0, 0.0), (0.0, 1.0, 0.0))
+        k = triangle_membrane_stiffness_3d(coords, **self.kw)
+        self.assertEqual((len(k), len(k[0])), (9, 9))
+        for i in range(9):
+            for j in range(9):
+                self.assertTrue(math.isfinite(k[i][j]))
+                self.assertAlmostEqual(k[i][j], k[j][i], places=6)
+        # Uniform rigid translation in any global direction has zero energy.
+        for axis in range(3):
+            u = tuple(1.0 if i % 3 == axis else 0.0 for i in range(9))
+            ku = [sum(k[i][j]*u[j] for j in range(9)) for i in range(9)]
+            self.assertLess(max(abs(value) for value in ku), 1e-5)
+
+    def test_3d_membrane_stiffness_is_invariant_under_rigid_rotation(self):
+        from structpin.fem.shell_membrane import triangle_membrane_stiffness_3d
+        coords = ((0.0, 0.0, 0.0), (2.0, 0.0, 0.0), (0.0, 1.0, 0.0))
+        c, s = math.cos(0.61), math.sin(0.61)
+        rotate = lambda p: (c*p[0]-s*p[2], p[1], s*p[0]+c*p[2])
+        k0 = triangle_membrane_stiffness_3d(coords, **self.kw)
+        k1 = triangle_membrane_stiffness_3d(tuple(rotate(p) for p in coords), **self.kw)
+        # Compare strain energy after rotating the same nodal displacement field.
+        u = (1e-4, 2e-5, -3e-5, 2e-4, -1e-5, 4e-5, -2e-5, 3e-5, 1e-4)
+        u_rot = tuple(value for i in range(3) for value in rotate(u[3*i:3*i+3]))
+        e0 = sum(u[i]*k0[i][j]*u[j] for i in range(9) for j in range(9))
+        e1 = sum(u_rot[i]*k1[i][j]*u_rot[j] for i in range(9) for j in range(9))
+        self.assertAlmostEqual(e1/e0, 1.0, places=10)

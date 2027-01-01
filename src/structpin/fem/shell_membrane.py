@@ -129,3 +129,57 @@ def triangle_membrane_response(
     if not all(math.isfinite(value) for values in (strain, stress, resultants) for value in values):
         raise ModelError("triangle membrane response exceeds float64 range")
     return strain, stress, resultants
+
+
+def triangle_membrane_stiffness_3d(
+    coordinates, *, elastic_modulus, poisson_ratio, thickness
+):
+    """Return the 9x9 global stiffness of a flat CST membrane in 3D space.
+
+    Each node has global translations (Ux, Uy, Uz). The triangle must be
+    non-degenerate and planar (three points define its plane); the local
+    in-plane basis is built from node 1 to node 2 and the oriented normal.
+    This adds membrane action only: no bending, transverse shear or drilling
+    stiffness is present.
+    """
+    try:
+        points = tuple(tuple(float(v) for v in point) for point in coordinates)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ModelError("3D triangle coordinates must contain three finite 3D points") from exc
+    if len(points) != 3 or any(len(point) != 3 for point in points):
+        raise ModelError("3D triangle coordinates must contain exactly three 3D points")
+    if not all(math.isfinite(v) for point in points for v in point):
+        raise ModelError("3D triangle coordinates must be finite")
+    p1, p2, p3 = points
+    a = tuple(p2[i] - p1[i] for i in range(3))
+    b = tuple(p3[i] - p1[i] for i in range(3))
+    length = math.hypot(*a)
+    if not math.isfinite(length) or length == 0.0:
+        raise ModelError("3D triangle has a zero or unrepresentable first edge")
+    ex = tuple(value / length for value in a)
+    cross = (a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1] - a[1]*b[0])
+    norm = math.hypot(*cross)
+    if not math.isfinite(norm) or norm == 0.0:
+        raise ModelError("3D triangle geometry is degenerate or unrepresentable")
+    normal = tuple(value / norm for value in cross)
+    ey = (normal[1]*ex[2] - normal[2]*ex[1],
+          normal[2]*ex[0] - normal[0]*ex[2],
+          normal[0]*ex[1] - normal[1]*ex[0])
+    local = ((0.0, 0.0), (length, 0.0),
+             (sum(b[i]*ex[i] for i in range(3)), sum(b[i]*ey[i] for i in range(3))))
+    k2 = triangle_membrane_stiffness(
+        local, elastic_modulus=elastic_modulus,
+        poisson_ratio=poisson_ratio, thickness=thickness
+    )
+    transform = [[0.0] * 9 for _ in range(6)]
+    for node in range(3):
+        for axis in range(3):
+            transform[2*node][3*node+axis] = ex[axis]
+            transform[2*node+1][3*node+axis] = ey[axis]
+    temp = [[sum(k2[i][q]*transform[q][j] for q in range(6))
+             for j in range(9)] for i in range(6)]
+    result = [[sum(transform[q][i]*temp[q][j] for q in range(6))
+               for j in range(9)] for i in range(9)]
+    if not all(math.isfinite(value) for row in result for value in row):
+        raise ModelError("3D triangle membrane stiffness exceeds float64 range")
+    return result
