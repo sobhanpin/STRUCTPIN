@@ -117,5 +117,33 @@ def test_affine_displacement_recovers_constant_plane_stress(self):
         self.assertAlmostEqual(e1/e0, 1.0, places=10)
 
 
+
+    def test_3d_mesh_assembly_accumulates_shared_node_contributions(self):
+        from structpin.fem.shell_membrane import assemble_triangle_membrane_3d
+        nodes = {10: (0.0, 0.0, 0.0), 20: (1.0, 0.0, 0.0),
+                 30: (1.0, 1.0, 0.0), 40: (0.0, 1.0, 0.0)}
+        ids, rows = assemble_triangle_membrane_3d(
+            nodes, ((10, 20, 30), (10, 30, 40)), **self.kw
+        )
+        self.assertEqual(ids, (10, 20, 30, 40))
+        self.assertEqual(len(rows), 12)
+        for i, row in enumerate(rows):
+            for j, value in row.items():
+                self.assertAlmostEqual(value, rows[j].get(i, 0.0), places=6)
+        # A global translation is a zero-energy mode for the assembled membrane.
+        for axis in range(3):
+            u = [1.0 if i % 3 == axis else 0.0 for i in range(12)]
+            ku = [sum(value*u[j] for j, value in row.items()) for row in rows]
+            self.assertLess(max(abs(value) for value in ku), 1e-5)
+
+    def test_3d_mesh_assembly_rejects_bad_connectivity(self):
+        from structpin.fem.shell_membrane import assemble_triangle_membrane_3d
+        nodes = {1: (0, 0, 0), 2: (1, 0, 0), 3: (0, 1, 0)}
+        for elements in (((1, 2),), ((1, 1, 3),), ((1, 2, 99),), ()):
+            with self.subTest(elements=elements):
+                with self.assertRaises(ModelError):
+                    assemble_triangle_membrane_3d(nodes, elements, **self.kw)
+
+
 if __name__ == "__main__":
     unittest.main()

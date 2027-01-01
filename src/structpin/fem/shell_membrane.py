@@ -183,3 +183,67 @@ def triangle_membrane_stiffness_3d(
     if not all(math.isfinite(value) for row in result for value in row):
         raise ModelError("3D triangle membrane stiffness exceeds float64 range")
     return result
+
+
+def assemble_triangle_membrane_3d(
+    node_coordinates, elements, *, elastic_modulus, poisson_ratio, thickness
+):
+    """Assemble a sparse global stiffness for a 3D CST membrane mesh.
+
+    Args:
+        node_coordinates: mapping of node id to a finite (x, y, z) coordinate.
+        elements: iterable of 3-node connectivity tuples in node-id space.
+        elastic_modulus, poisson_ratio, thickness: isotropic plane-stress data.
+
+    Returns (node_ids, rows), where node_ids is sorted and rows is a list of
+    sparse dictionaries with rows[i][j] = K_ij. DOF order is three global
+    translations per node, in node_ids order. No constraints, loads, bending,
+    transverse shear, drilling stiffness or solver call are applied here.
+    """
+    from collections.abc import Mapping
+    if not isinstance(node_coordinates, Mapping) or not node_coordinates:
+        raise ModelError("node_coordinates must be a non-empty node-id mapping")
+    node_ids = sorted(node_coordinates)
+    if len(set(node_ids)) != len(node_ids):
+        raise ModelError("node identifiers must be unique")
+    points = {}
+    for node_id in node_ids:
+        try:
+            point = tuple(float(v) for v in node_coordinates[node_id])
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ModelError(f"node {node_id!r} must have three finite coordinates") from exc
+        if len(point) != 3 or not all(math.isfinite(v) for v in point):
+            raise ModelError(f"node {node_id!r} must have three finite coordinates")
+        points[node_id] = point
+    try:
+        connectivity = tuple(tuple(element) for element in elements)
+    except TypeError as exc:
+        raise ModelError("elements must be an iterable of 3-node connectivities") from exc
+    if not connectivity:
+        raise ModelError("at least one triangle element is required")
+    position = {node_id: i for i, node_id in enumerate(node_ids)}
+    ndof = 3 * len(node_ids)
+    rows = [dict() for _ in range(ndof)]
+    for element_index, element in enumerate(connectivity):
+        if len(element) != 3 or len(set(element)) != 3:
+            raise ModelError(f"element {element_index} must reference three distinct nodes")
+        missing = [node_id for node_id in element if node_id not in points]
+        if missing:
+            raise ModelError(f"element {element_index} references unknown nodes: {missing!r}")
+        ke = triangle_membrane_stiffness_3d(
+            tuple(points[node_id] for node_id in element),
+            elastic_modulus=elastic_modulus, poisson_ratio=poisson_ratio,
+            thickness=thickness
+        )
+        dofs = [3 * position[node_id] + axis for node_id in element for axis in range(3)]
+        for i, gi in enumerate(dofs):
+            row = rows[gi]
+            for j, gj in enumerate(dofs):
+                value = row.get(gj, 0.0) + ke[i][j]
+                if not math.isfinite(value):
+                    raise ModelError("global membrane stiffness exceeds float64 range during assembly")
+                if value == 0.0:
+                    row.pop(gj, None)
+                else:
+                    row[gj] = value
+    return tuple(node_ids), rows
