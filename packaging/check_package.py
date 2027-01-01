@@ -67,7 +67,10 @@ def run_selftest(dist_dir):
             if progress.is_file():
                 try:
                     snapshot = json.loads(progress.read_text(encoding="utf-8"))
-                    if snapshot.get("checks"):
+                    active = snapshot.get("active_check")
+                    if active:
+                        last = f"بررسی فعال هنگام توقف: {active}"
+                    elif snapshot.get("checks"):
                         last = f"آخرین بررسی تکمیل‌شده: {snapshot['checks'][-1]['check']}"
                 except (OSError, ValueError, KeyError, TypeError):
                     last = "فایل پیشرفت خودآزمایی ناقص یا نامعتبر است"
