@@ -257,13 +257,16 @@ def assemble_triangle_dkt_mesh(node_coordinates, elements, *, elastic_modulus,
 
 
 def solve_triangle_dkt_mesh(node_coordinates, elements, *, elastic_modulus,
-                            poisson_ratio, thickness, nodal_loads, restraints):
+                            poisson_ratio, thickness, nodal_loads, restraints,
+                            element_pressures=None):
     """Linear static DKT mesh solver; nodal loads are (Fz, Mx, My)."""
     from collections.abc import Mapping
     from structpin.fem.sparse_linalg import solve_spd_sparse
     from structpin.fem.linalg import SingularSystemError
     if not isinstance(nodal_loads,Mapping) or not isinstance(restraints,Mapping):
         raise ModelError("nodal_loads and restraints must be mappings")
+    if element_pressures is not None and not isinstance(element_pressures,Mapping):
+        raise ModelError("element_pressures must map element indices to finite pressures")
     node_ids,rows,connectivity=assemble_triangle_dkt_mesh(node_coordinates,elements,
         elastic_modulus=elastic_modulus,poisson_ratio=poisson_ratio,thickness=thickness)
     pos={n:i for i,n in enumerate(node_ids)}; known=set(node_ids)
@@ -276,6 +279,20 @@ def solve_triangle_dkt_mesh(node_coordinates, elements, *, elastic_modulus,
         for k,v in enumerate(values):
             force[3*pos[node]+k]+=v
             if not math.isfinite(force[3*pos[node]+k]): raise ModelError("DKT load overflow")
+    if element_pressures is not None:
+        for element_index,pressure in element_pressures.items():
+            if type(element_index) is not int or not 0 <= element_index < len(connectivity):
+                raise ModelError(f"invalid DKT pressure element index {element_index!r}")
+            element=connectivity[element_index]
+            local=triangle_dkt_uniform_pressure_load(
+                tuple(node_coordinates[n] for n in element),pressure
+            )
+            for local_node,node in enumerate(element):
+                base=3*pos[node]
+                for axis in range(3):
+                    force[base+axis]+=local[3*local_node+axis]
+                    if not math.isfinite(force[base+axis]):
+                        raise ModelError("assembled DKT pressure load exceeds float64 range")
     fixed=set()
     for node,raw in restraints.items():
         if node not in known: raise ModelError(f"unknown DKT restraint node {node!r}")

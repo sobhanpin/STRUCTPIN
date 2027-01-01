@@ -79,5 +79,15 @@ class DKTPlateTest(unittest.TestCase):
             triangle_dkt_uniform_pressure_load(self.coords,float("inf"))
 
 
+    def test_solver_assembles_uniform_element_pressure(self):
+        from structpin.fem.plate_dkt import solve_triangle_dkt_mesh
+        result=solve_triangle_dkt_mesh(
+            {1:(0,0),2:(2,0),3:(0,1)},((1,2,3),),**self.kw,
+            nodal_loads={},element_pressures={0:6.0},
+            restraints={1:(True,True,True),2:(True,False,False),3:(True,False,False)}
+        )
+        self.assertAlmostEqual(sum(result["reactions"][n][0] for n in (1,2,3)),-6.0,places=8)
+
+
 if __name__=="__main__":
     unittest.main()
