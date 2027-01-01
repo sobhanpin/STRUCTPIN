@@ -458,6 +458,10 @@ def solve_triangle_membrane_2d(
 
     if not isinstance(nodal_loads, Mapping) or not isinstance(restraints, Mapping):
         raise ModelError("nodal_loads and restraints must be mappings")
+    try:
+        elements = tuple(tuple(item) for item in elements)
+    except TypeError as exc:
+        raise ModelError("elements must be an iterable of 3-node connectivities") from exc
     node_ids, rows = assemble_triangle_membrane_2d(
         node_coordinates, elements, elastic_modulus=elastic_modulus,
         poisson_ratio=poisson_ratio, thickness=thickness
@@ -539,7 +543,7 @@ def solve_triangle_membrane_2d(
         for node_id in node_ids
     }
     element_results = {}
-    for element_index, element in enumerate(tuple(tuple(item) for item in elements)):
+    for element_index, element in enumerate(elements):
         element_u = tuple(
             component
             for node_id in element
