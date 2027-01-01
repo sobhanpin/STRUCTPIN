@@ -1,0 +1,218 @@
+"""Discrete Kirchhoff triangular (DKT) thin-plate bending element.
+
+Nine local degrees of freedom are ordered (w, theta_x, theta_y) at each
+vertex. Kirchhoff rotations are beta_x = theta_y and beta_y = -theta_x.
+The formulation follows Batoz, Bathe & Ho (1980), with quadratic
+interpolation of the two rotations over the six-node triangle and the
+discrete Kirchhoff edge constraints. Transverse shear energy is omitted:
+this is a thin-plate element, not a Mindlin thick-plate or complete shell.
+Coordinates and material properties must use one consistent unit system.
+"""
+import math
+
+from structpin.model.structural_model import ModelError
+
+
+def _validated_inputs(coordinates, elastic_modulus, poisson_ratio, thickness):
+    try:
+        points = tuple(tuple(float(v) for v in point) for point in coordinates)
+        E, nu, t = float(elastic_modulus), float(poisson_ratio), float(thickness)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ModelError("DKT geometry and material properties must be numeric") from exc
+    if len(points) != 3 or any(len(point) != 2 for point in points):
+        raise ModelError("DKT requires exactly three 2D vertices")
+    if not all(math.isfinite(v) for point in points for v in point):
+        raise ModelError("DKT coordinates must be finite")
+    if not all(math.isfinite(v) for v in (E, nu, t)):
+        raise ModelError("DKT material properties must be finite")
+    if E <= 0.0 or t <= 0.0 or not -1.0 < nu < 1.0:
+        raise ModelError("DKT requires E > 0, thickness > 0 and -1 < nu < 1")
+    (x1, y1), (x2, y2), (x3, y3) = points
+    x23, x31, x12 = x2-x3, x3-x1, x1-x2
+    y23, y31, y12 = y2-y3, y3-y1, y1-y2
+    det_j = x31*y12 - x12*y31
+    if not math.isfinite(det_j) or det_j == 0.0:
+        raise ModelError("DKT triangle is degenerate or unrepresentable")
+    edges = ((x23, y23), (x31, y31), (x12, y12))
+    lengths2 = tuple(x*x + y*y for x, y in edges)
+    if any(not math.isfinite(value) or value <= 0.0 for value in lengths2):
+        raise ModelError("DKT edge length is zero or unrepresentable")
+    # Edge 23, 31, 12 respectively; coefficients are dimensionally scaled
+    # forms from the original DKT interpolation.
+    a = tuple(-edges[i][0] / lengths2[i] for i in range(3))
+    b = tuple(3.0*edges[i][0]*edges[i][1] / (4.0*lengths2[i]) for i in range(3))
+    c = tuple((edges[i][0]**2 - 2.0*edges[i][1]**2) / (4.0*lengths2[i]) for i in range(3))
+    d = tuple(-edges[i][1] / lengths2[i] for i in range(3))
+    e = tuple((edges[i][1]**2 - 2.0*edges[i][0]**2) / (4.0*lengths2[i]) for i in range(3))
+    p = tuple(-6.0*edges[i][0] / lengths2[i] for i in range(3))
+    q = tuple(3.0*edges[i][0]*edges[i][1] / lengths2[i] for i in range(3))
+    r = tuple(3.0*edges[i][1]**2 / lengths2[i] for i in range(3))
+    tcoef = tuple(-6.0*edges[i][1] / lengths2[i] for i in range(3))
+    if not all(math.isfinite(v) for group in (a,b,c,d,e,p,q,r,tcoef) for v in group):
+        raise ModelError("DKT geometry coefficients exceed float64 range")
+    return points, E, nu, t, det_j, (a,b,c,d,e,p,q,r,tcoef)
+
+
+def _rotation_interpolation(xi, eta, coeffs):
+    a,b,c,d,e,p,q,r,t = coeffs
+    n1 = 2.0*(1.0-xi-eta)*(0.5-xi-eta)
+    n2 = xi*(2.0*xi-1.0)
+    n3 = eta*(2.0*eta-1.0)
+    n4 = 4.0*xi*eta
+    n5 = 4.0*eta*(1.0-xi-eta)
+    n6 = 4.0*xi*(1.0-xi-eta)
+    N = (n1,n2,n3,n4,n5,n6)
+    # Derivatives of quadratic six-node triangle shape functions.
+    Nx = (-3.0+4.0*xi+4.0*eta, 4.0*xi-1.0, 0.0,
+          4.0*eta, -4.0*eta, 4.0*(1.0-2.0*xi-eta))
+    Ny = (-3.0+4.0*xi+4.0*eta, 0.0, 4.0*eta-1.0,
+          4.0*xi, 4.0*(1.0-xi-2.0*eta), -4.0*xi)
+
+    hx = (
+        1.5*(a[2]*n6-a[1]*n5),
+        b[1]*n5+b[2]*n6,
+        n1-c[1]*n5-c[2]*n6,
+        1.5*(a[0]*n4-a[2]*n6),
+        b[0]*n4+b[2]*n6,
+        n2-c[0]*n4-c[2]*n6,
+        1.5*(a[1]*n5-a[0]*n4),
+        b[0]*n4+b[1]*n5,
+        n3-c[0]*n4-c[1]*n5,
+    )
+    hy = (
+        1.5*(d[2]*n6-d[1]*n5),
+        -n1+e[1]*n5+e[2]*n6,
+        -b[1]*n5-b[2]*n6,
+        1.5*(d[0]*n4-d[2]*n6),
+        -n2+e[0]*n4+e[2]*n6,
+        -b[0]*n4-b[2]*n6,
+        1.5*(d[1]*n5-d[0]*n4),
+        -n3+e[0]*n4+e[1]*n5,
+        -b[0]*n4-b[1]*n5,
+    )
+    hxx = (
+        1.5*(a[2]*Nx[5]-a[1]*Nx[4]),
+        b[1]*Nx[4]+b[2]*Nx[5],
+        Nx[0]-c[1]*Nx[4]-c[2]*Nx[5],
+        1.5*(a[0]*Nx[3]-a[2]*Nx[5]),
+        b[0]*Nx[3]+b[2]*Nx[5],
+        Nx[1]-c[0]*Nx[3]-c[2]*Nx[5],
+        1.5*(a[1]*Nx[4]-a[0]*Nx[3]),
+        b[0]*Nx[3]+b[1]*Nx[4],
+        Nx[2]-c[0]*Nx[3]-c[1]*Nx[4],
+    )
+    hxy = (
+        1.5*(a[2]*Ny[5]-a[1]*Ny[4]),
+        b[1]*Ny[4]+b[2]*Ny[5],
+        Ny[0]-c[1]*Ny[4]-c[2]*Ny[5],
+        1.5*(a[0]*Ny[3]-a[2]*Ny[5]),
+        b[0]*Ny[3]+b[2]*Ny[5],
+        Ny[1]-c[0]*Ny[3]-c[2]*Ny[5],
+        1.5*(a[1]*Ny[4]-a[0]*Ny[3]),
+        b[0]*Ny[3]+b[1]*Ny[4],
+        Ny[2]-c[0]*Ny[3]-c[1]*Ny[4],
+    )
+    hyx = (
+        1.5*(d[2]*Nx[5]-d[1]*Nx[4]),
+        -Nx[0]+e[1]*Nx[4]+e[2]*Nx[5],
+        -b[1]*Nx[4]-b[2]*Nx[5],
+        1.5*(d[0]*Nx[3]-d[2]*Nx[5]),
+        -Nx[1]+e[0]*Nx[3]+e[2]*Nx[5],
+        -b[0]*Nx[3]-b[2]*Nx[5],
+        1.5*(d[1]*Nx[4]-d[0]*Nx[3]),
+        -Nx[2]+e[0]*Nx[3]+e[1]*Nx[4],
+        -b[0]*Nx[3]-b[1]*Nx[4],
+    )
+    hyy = (
+        1.5*(d[2]*Ny[5]-d[1]*Ny[4]),
+        -Ny[0]+e[1]*Ny[4]+e[2]*Ny[5],
+        -b[1]*Ny[4]-b[2]*Ny[5],
+        1.5*(d[0]*Ny[3]-d[2]*Ny[5]),
+        -Ny[1]+e[0]*Ny[3]+e[2]*Ny[5],
+        -b[0]*Ny[3]-b[2]*Ny[5],
+        1.5*(d[1]*Ny[4]-d[0]*Ny[3]),
+        -Ny[2]+e[0]*Ny[3]+e[1]*Ny[4],
+        -b[0]*Ny[3]-b[1]*Ny[4],
+    )
+    return hx, hy, hxx, hxy, hyx, hyy
+
+
+def triangle_dkt_bending_stiffness(coordinates, *, elastic_modulus, poisson_ratio, thickness):
+    """Return the 9x9 DKT thin-plate bending stiffness matrix.
+
+    Nodal DOFs are (w, theta_x, theta_y) at nodes 1..3. The Kirchhoff
+    rotation interpolation uses beta_x=theta_y and beta_y=-theta_x.
+    Three-point degree-2 triangle quadrature integrates the DKT curvature
+    stiffness. Transverse shear and membrane stiffness are not included.
+    """
+    points,E,nu,h,det_j,coeffs = _validated_inputs(
+        coordinates, elastic_modulus, poisson_ratio, thickness
+    )
+    x1,y1 = points[0]
+    x2,y2 = points[1]
+    x3,y3 = points[2]
+    x31,y31 = x3-x1,y3-y1
+    x12,y12 = x1-x2,y1-y2
+    factor = E*h**3/(12.0*(1.0-nu*nu))
+    D = ((factor, factor*nu, 0.0),
+         (factor*nu, factor, 0.0),
+         (0.0, 0.0, factor*(1.0-nu)*0.5))
+    stiffness = [[0.0]*9 for _ in range(9)]
+    # Three-point exact rule for quadratic polynomials on the reference triangle.
+    for xi,eta in ((1.0/6.0,1.0/6.0),(2.0/3.0,1.0/6.0),(1.0/6.0,2.0/3.0)):
+        _,_,hxx,hxy,hyx,hyy = _rotation_interpolation(xi,eta,coeffs)
+        bx = tuple((y31*hxx[j]+y12*hxy[j])/det_j for j in range(9))
+        by = tuple((-x31*hyy[j]-x12*hyx[j])/det_j for j in range(9))
+        bxy = tuple((-x31*hxx[j]-x12*hxy[j]+y31*hyx[j]+y12*hyy[j])/det_j
+                    for j in range(9))
+        B = (bx,by,bxy)
+        weight = abs(det_j)/6.0
+        for i in range(9):
+            for j in range(i,9):
+                value = weight*sum(B[k][i]*D[k][m]*B[m][j]
+                                   for k in range(3) for m in range(3))
+                updated = stiffness[i][j]+value
+                if not math.isfinite(updated):
+                    raise ModelError("DKT bending stiffness exceeds float64 range")
+                stiffness[i][j]=updated
+                stiffness[j][i]=updated
+    return stiffness
+
+
+def triangle_dkt_bending_response(coordinates, displacements, *, elastic_modulus,
+                                  poisson_ratio, thickness, natural_coordinates=(1/3,1/3)):
+    """Recover DKT curvature and plate bending moments at one natural point.
+
+    Returns (curvature_x, curvature_y, twist_curvature), (Mx, My, Mxy).
+    Nodal DOF order is (w, theta_x, theta_y) for each vertex.
+    """
+    points,E,nu,h,det_j,coeffs = _validated_inputs(
+        coordinates, elastic_modulus, poisson_ratio, thickness
+    )
+    try:
+        u=tuple(float(v) for v in displacements)
+        xi,eta=(float(v) for v in natural_coordinates)
+    except (TypeError,ValueError,OverflowError) as exc:
+        raise ModelError("DKT response requires nine displacements and two natural coordinates") from exc
+    if len(u)!=9 or not all(math.isfinite(v) for v in u) or not math.isfinite(xi) or not math.isfinite(eta):
+        raise ModelError("DKT response inputs must be finite with nine displacement values")
+    if xi < 0.0 or eta < 0.0 or xi+eta > 1.0:
+        raise ModelError("DKT natural coordinates must lie inside the reference triangle")
+    x1,y1=points[0]
+    x2,y2=points[1]
+    x3,y3=points[2]
+    x31,y31=x3-x1,y3-y1
+    x12,y12=x1-x2,y1-y2
+    _,_,hxx,hxy,hyx,hyy=_rotation_interpolation(xi,eta,coeffs)
+    B=(
+        tuple((y31*hxx[j]+y12*hxy[j])/det_j for j in range(9)),
+        tuple((-x31*hyy[j]-x12*hyx[j])/det_j for j in range(9)),
+        tuple((-x31*hxx[j]-x12*hxy[j]+y31*hyx[j]+y12*hyy[j])/det_j for j in range(9)),
+    )
+    curvature=tuple(sum(B[i][j]*u[j] for j in range(9)) for i in range(3))
+    factor=E*h**3/(12.0*(1.0-nu*nu))
+    D=((factor,factor*nu,0.0),(factor*nu,factor,0.0),(0.0,0.0,factor*(1.0-nu)*0.5))
+    moments=tuple(sum(D[i][j]*curvature[j] for j in range(3)) for i in range(3))
+    if not all(math.isfinite(v) for v in curvature+moments):
+        raise ModelError("DKT bending response exceeds float64 range")
+    return curvature,moments
