@@ -233,5 +233,50 @@ class TriangleMembraneTest(unittest.TestCase):
                     assemble_triangle_membrane_2d(nodes, elements, **self.kw)
 
 
+    def test_2d_mesh_solver_recovers_affine_displacement_and_equilibrium(self):
+        from structpin.fem.shell_membrane import (
+            assemble_triangle_membrane_2d, solve_triangle_membrane_2d,
+        )
+        nodes = {1: (0.0, 0.0), 2: (2.0, 0.0), 3: (0.0, 1.0)}
+        elements = ((1, 2, 3),)
+        ids, rows = assemble_triangle_membrane_2d(nodes, elements, **self.kw)
+        target = (0.0, 0.0, 2.0e-4, 0.0, 0.0, -1.0e-4)
+        internal = [sum(value * target[j] for j, value in row.items()) for row in rows]
+        result = solve_triangle_membrane_2d(
+            nodes, elements, **self.kw,
+            nodal_loads={1: (0.0, 0.0), 2: (internal[2], 0.0),
+                         3: (internal[4], internal[5])},
+            restraints={1: (True, True), 2: (False, True)},
+        )
+        self.assertEqual(result["node_ids"], ids)
+        recovered = tuple(
+            value for node_id in ids for value in result["displacements"][node_id]
+        )
+        for actual, expected in zip(recovered, target):
+            self.assertAlmostEqual(actual, expected, delta=1e-12)
+        for dof in (0, 1, 3):
+            self.assertAlmostEqual(result["reactions"][ids[dof // 2]][dof % 2],
+                                   internal[dof] - (0.0 if dof in (0, 1, 3) else internal[dof]),
+                                   delta=1e-5)
+        self.assertEqual(len(result["element_results"]), 1)
+        self.assertAlmostEqual(result["element_results"][0]["strain"][0], 1.0e-4, places=12)
+        self.assertAlmostEqual(result["element_results"][0]["strain"][1], -1.0e-4, places=12)
+
+    def test_2d_mesh_solver_rejects_unrestrained_and_invalid_supports(self):
+        from structpin.fem.shell_membrane import solve_triangle_membrane_2d
+        nodes = {1: (0, 0), 2: (1, 0), 3: (0, 1)}
+        elements = ((1, 2, 3),)
+        with self.assertRaises(ModelError):
+            solve_triangle_membrane_2d(
+                nodes, elements, **self.kw, nodal_loads={},
+                restraints={}
+            )
+        with self.assertRaises(ModelError):
+            solve_triangle_membrane_2d(
+                nodes, elements, **self.kw, nodal_loads={},
+                restraints={1: (1, False)}
+            )
+
+
 if __name__ == "__main__":
     unittest.main()

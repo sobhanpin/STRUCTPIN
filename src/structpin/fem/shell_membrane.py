@@ -437,3 +437,125 @@ def assemble_triangle_membrane_2d(
                 else:
                     row[global_j] = value
     return node_ids, rows
+
+
+def solve_triangle_membrane_2d(
+    node_coordinates, elements, *, elastic_modulus, poisson_ratio, thickness,
+    nodal_loads, restraints
+):
+    """Solve a restrained 2D CST plane-stress mesh and recover element response.
+
+    nodal_loads maps node ids to (Fx, Fy). restraints maps node ids to
+    (fix_ux, fix_uy), where each flag must be bool. Supports are homogeneous
+    (zero prescribed displacement). Returns node_ids, displacements,
+    reactions, and per-element strain/stress/resultants. The reduced system
+    uses the sparse SPD Cholesky solver; an unstable or insufficiently
+    restrained mesh raises SingularSystemError rather than returning a
+    pseudo-solution. This is linear elastic membrane analysis only.
+    """
+    from collections.abc import Mapping
+    from structpin.fem.sparse_linalg import solve_spd_sparse
+
+    if not isinstance(nodal_loads, Mapping) or not isinstance(restraints, Mapping):
+        raise ModelError("nodal_loads and restraints must be mappings")
+    node_ids, rows = assemble_triangle_membrane_2d(
+        node_coordinates, elements, elastic_modulus=elastic_modulus,
+        poisson_ratio=poisson_ratio, thickness=thickness
+    )
+    known = set(node_ids)
+    force = [0.0] * (2 * len(node_ids))
+    position = {node_id: index for index, node_id in enumerate(node_ids)}
+    for node_id, raw in nodal_loads.items():
+        if node_id not in known:
+            raise ModelError(f"nodal load references unknown node {node_id!r}")
+        try:
+            values = tuple(float(value) for value in raw)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ModelError(f"nodal load at {node_id!r} must contain two finite values") from exc
+        if len(values) != 2 or not all(math.isfinite(value) for value in values):
+            raise ModelError(f"nodal load at {node_id!r} must contain two finite values")
+        base = 2 * position[node_id]
+        for axis in range(2):
+            updated = force[base + axis] + values[axis]
+            if not math.isfinite(updated):
+                raise ModelError("assembled nodal load exceeds float64 range")
+            force[base + axis] = updated
+
+    fixed = set()
+    for node_id, raw in restraints.items():
+        if node_id not in known:
+            raise ModelError(f"restraint references unknown node {node_id!r}")
+        try:
+            flags = tuple(raw)
+        except TypeError as exc:
+            raise ModelError(f"restraint at {node_id!r} must contain two bool flags") from exc
+        if len(flags) != 2 or any(type(flag) is not bool for flag in flags):
+            raise ModelError(f"restraint at {node_id!r} must contain two bool flags")
+        base = 2 * position[node_id]
+        for axis, flag in enumerate(flags):
+            if flag:
+                fixed.add(base + axis)
+    if not fixed:
+        raise ModelError("at least one translational restraint is required")
+
+    ndof = len(force)
+    free = [dof for dof in range(ndof) if dof not in fixed]
+    displacement = [0.0] * ndof
+    if free:
+        reduced_position = {dof: index for index, dof in enumerate(free)}
+        reduced_rows = [dict() for _ in free]
+        reduced_force = [force[dof] for dof in free]
+        for reduced_i, global_i in enumerate(free):
+            for global_j, value in rows[global_i].items():
+                reduced_j = reduced_position.get(global_j)
+                if reduced_j is not None:
+                    reduced_rows[reduced_i][reduced_j] = value
+        try:
+            solved = solve_spd_sparse(reduced_rows, reduced_force)
+        except (ValueError, ArithmeticError) as exc:
+            from structpin.fem.linalg import SingularSystemError
+            if isinstance(exc, SingularSystemError):
+                raise SingularSystemError(f"2D membrane mesh is unstable: {exc}") from exc
+            raise
+        for index, dof in enumerate(free):
+            displacement[dof] = solved[index]
+
+    internal = [
+        sum(value * displacement[column] for column, value in row.items())
+        for row in rows
+    ]
+    if not all(math.isfinite(value) for value in internal):
+        raise ModelError("2D membrane internal force recovery exceeds float64 range")
+    reactions = [internal[dof] - force[dof] for dof in range(ndof)]
+    if not all(math.isfinite(value) for value in reactions):
+        raise ModelError("2D membrane reaction recovery exceeds float64 range")
+
+    displacements = {
+        node_id: (displacement[2 * position[node_id]], displacement[2 * position[node_id] + 1])
+        for node_id in node_ids
+    }
+    reaction_map = {
+        node_id: (reactions[2 * position[node_id]], reactions[2 * position[node_id] + 1])
+        for node_id in node_ids
+    }
+    element_results = {}
+    for element_index, element in enumerate(tuple(tuple(item) for item in elements)):
+        element_u = tuple(
+            component
+            for node_id in element
+            for component in displacements[node_id]
+        )
+        strain, stress, resultants = triangle_membrane_response(
+            tuple(node_coordinates[node_id] for node_id in element), element_u,
+            elastic_modulus=elastic_modulus, poisson_ratio=poisson_ratio,
+            thickness=thickness
+        )
+        element_results[element_index] = {
+            "strain": strain, "stress": stress, "resultants": resultants
+        }
+    return {
+        "node_ids": node_ids,
+        "displacements": displacements,
+        "reactions": reaction_map,
+        "element_results": element_results,
+    }
